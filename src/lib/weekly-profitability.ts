@@ -25,10 +25,11 @@ export type WeeklyProfitabilityItem = {
 const weekRangeBeforeCurrent = 7;
 const weekRangeAfterCurrent = 1;
 
-// Business exception: the trader books ISO week 40 of 2026 in September,
-// even though the trading week closes on 2 October.
+// Business exceptions: the trader books these cross-month ISO weeks in the
+// month where they start rather than the month where they close.
 const weeklyProfitabilityMonthExceptions = new Map([
   ["2026-09-28:2026-10-02", "2026-09"],
+  ["2026-12-28:2027-01-01", "2026-12"],
 ]);
 
 const monthFormatter = new Intl.DateTimeFormat("es-ES", {
