@@ -25,6 +25,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input, selectClassName } from "@/components/ui/input";
 import {
   getInvestorFullName,
   getNetCapital,
@@ -44,10 +45,8 @@ import { InvestorStatusPill } from "./investor-table";
 
 type MovementActionType = "contribution" | "withdrawal";
 
-const compactInputClassName =
-  "h-8 w-full rounded-md border bg-background/45 px-2.5 text-sm text-card-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/30";
-const fieldLabelClassName =
-  "text-[0.68rem] font-semibold uppercase tracking-[0.02em] text-muted-foreground";
+const compactSelectClassName = cn(selectClassName, "h-8 px-2.5");
+const fieldLabelClassName = "text-xs font-medium text-muted-foreground";
 const defaultDisplayMovementNotes = {
   contribution: "Aportaci\u00f3n parcial",
   withdrawal: "Retirada parcial",
@@ -79,8 +78,10 @@ function DetailMetric({
   );
 }
 
-function MovementSubmitButton() {
+function MovementSubmitButton({ type }: { type: MovementActionType }) {
   const { pending } = useFormStatus();
+  const label =
+    type === "contribution" ? "Añadir aportación" : "Añadir retirada";
 
   return (
     <Button
@@ -89,7 +90,7 @@ function MovementSubmitButton() {
       className="h-8 px-3 min-[420px]:mb-px min-[420px]:self-end"
       disabled={pending}
     >
-      {pending ? "Guardando..." : "Guardar"}
+      {pending ? "Guardando..." : label}
     </Button>
   );
 }
@@ -105,7 +106,7 @@ function MovementUpdateButton() {
       disabled={pending}
     >
       <Save data-icon="inline-start" />
-      {pending ? "Guardando..." : "Guardar"}
+      {pending ? "Guardando..." : "Guardar movimiento"}
     </Button>
   );
 }
@@ -122,7 +123,7 @@ function MovementDeleteButton({ movementLabel }: { movementLabel: string }) {
       className="h-7 px-2 text-danger hover:bg-danger-soft hover:text-danger"
       disabled={pending}
       onClick={(event) => {
-        if (!window.confirm(`Eliminar este movimiento: ${movementLabel}?`)) {
+        if (!window.confirm(`¿Eliminar este movimiento: ${movementLabel}?`)) {
           event.preventDefault();
         }
       }}
@@ -145,19 +146,10 @@ function MovementActionForm({
   const defaultNote = defaultDisplayMovementNotes[type];
 
   return (
-    <details className="group rounded-md border border-border/80 bg-background/20">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-semibold text-card-foreground transition-colors hover:bg-secondary/30 [&::-webkit-details-marker]:hidden">
+    <details className="group rounded-md border border-border bg-secondary/35">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-medium text-card-foreground transition-colors hover:bg-secondary/60 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 items-center gap-2">
-          <span
-            className={cn(
-              "grid size-6 shrink-0 place-items-center rounded-md border",
-              isContribution
-                ? "bg-positive-soft text-positive"
-                : "bg-danger-soft text-danger",
-            )}
-          >
-            <Icon className="size-3.5" />
-          </span>
+          <Icon className="size-4 shrink-0 text-muted-foreground" />
           {isContribution ? "Nueva aportación" : "Nueva retirada"}
         </span>
         <span className="text-lg leading-none text-muted-foreground group-open:rotate-45">
@@ -169,36 +161,36 @@ function MovementActionForm({
         <input type="hidden" name="movement_type" value={type} />
         <label className="grid gap-1">
           <span className={fieldLabelClassName}>Fecha</span>
-          <input
+          <Input
             type="date"
             lang="es-ES"
             name="movement_date"
-            className={compactInputClassName}
+            className="h-8 px-2.5"
             required
           />
         </label>
         <label className="grid gap-1">
           <span className={fieldLabelClassName}>Importe</span>
-          <input
+          <Input
             name="amount"
             type="text"
             inputMode="decimal"
             placeholder="0,00"
-            className={cn(compactInputClassName, "tabular-nums")}
+            className="h-8 px-2.5 tabular-nums"
             required
           />
         </label>
         <div className="grid gap-2 min-[420px]:grid-cols-[minmax(0,1fr)_auto] min-[420px]:items-end">
           <label className="grid gap-1">
             <span className={fieldLabelClassName}>Concepto</span>
-            <input
+            <Input
               name="note"
               type="text"
               defaultValue={defaultNote}
-              className={compactInputClassName}
+              className="h-8 px-2.5"
             />
           </label>
-          <MovementSubmitButton />
+          <MovementSubmitButton type={type} />
         </div>
       </form>
     </details>
@@ -254,7 +246,7 @@ function MovementEditForm({
   }
 
   return (
-    <div className="mt-2 rounded-md border border-border/70 bg-background/20 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+    <div className="mt-2 rounded-md bg-muted/60 p-3">
       <form action={updateInvestorMovement} className="grid gap-2.5">
         <input type="hidden" name="slug" value={investorSlug} />
         <input type="hidden" name="movement_id" value={movement.sourceId} />
@@ -263,7 +255,7 @@ function MovementEditForm({
             <span className={fieldLabelClassName}>Tipo</span>
             <select
               name="movement_type"
-              className={compactInputClassName}
+              className={compactSelectClassName}
               value={selectedType}
               onChange={(event) => {
                 const nextType =
@@ -285,11 +277,11 @@ function MovementEditForm({
           </label>
           <label className="grid gap-1">
             <span className={fieldLabelClassName}>Fecha</span>
-            <input
+            <Input
               type="date"
               lang="es-ES"
               name="movement_date"
-              className={compactInputClassName}
+              className="h-8 px-2.5"
               defaultValue={movement.date}
               required
             />
@@ -298,21 +290,21 @@ function MovementEditForm({
         <div className="grid gap-2 min-[420px]:grid-cols-[minmax(0,0.75fr)_minmax(0,1fr)]">
           <label className="grid gap-1">
             <span className={fieldLabelClassName}>Importe</span>
-            <input
+            <Input
               name="amount"
               type="text"
               inputMode="decimal"
-              className={cn(compactInputClassName, "tabular-nums")}
+              className="h-8 px-2.5 tabular-nums"
               defaultValue={String(movement.amount)}
               required
             />
           </label>
           <label className="grid gap-1">
             <span className={fieldLabelClassName}>Concepto</span>
-            <input
+            <Input
               name="note"
               type="text"
-              className={compactInputClassName}
+              className="h-8 px-2.5"
               value={noteValue}
               onChange={(event) => setNoteValue(event.target.value)}
             />
@@ -360,7 +352,7 @@ function MovementsSection({ investor }: { investor: MockInvestor }) {
         />
         <MovementActionForm investorSlug={investor.slug} type="withdrawal" />
       </div>
-      <div className="mt-4 flex flex-col gap-3">
+      <div className="mt-4 flex flex-col gap-1">
         {investor.movements.map((movement) => {
           const isContribution = movement.type === "contribution";
           const Icon = isContribution ? PlusCircle : MinusCircle;
@@ -372,17 +364,8 @@ function MovementsSection({ investor }: { investor: MockInvestor }) {
 
           return (
             <div key={movement.id}>
-              <div
-                className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3"
-              >
-                <span
-                  className={cn(
-                    "grid size-8 place-items-center rounded-md border",
-                    isContribution
-                      ? "bg-positive-soft text-positive"
-                      : "bg-danger-soft text-danger",
-                  )}
-                >
+              <div className="-mx-2 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-secondary/35">
+                <span className="grid size-8 place-items-center rounded-md bg-secondary text-muted-foreground">
                   <Icon className="size-4" />
                 </span>
                 <span className="min-w-0">
@@ -528,21 +511,21 @@ export function InvestorDetailPreview({
               Cronología
             </h2>
           </div>
-          <div className="mt-4 flex flex-col">
+          <div className="mt-4 ml-1 flex flex-col">
             {investor.timeline.map((item) => (
               <div
                 key={item.id}
-                className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 border-l border-border pb-4 pl-4 last:pb-0"
+                className="relative border-l border-border pb-4 pl-5 last:pb-0"
               >
-                <span className="-ml-[1.42rem] mt-1 size-2 rounded-full bg-primary shadow-[0_0_18px_rgba(34,197,94,0.5)]" />
-                <div className="-mt-4 min-w-0 pl-2">
+                <span className="absolute -left-[5px] top-1.5 size-2 rounded-full bg-muted-foreground/60" />
+                <div className="min-w-0">
                   <p className="text-xs tabular-nums text-muted-foreground">
                     {item.date}
                   </p>
-                  <p className="mt-1 text-sm font-semibold text-card-foreground">
+                  <p className="mt-0.5 text-sm font-semibold text-card-foreground">
                     {formatMovementNote(item.label)}
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-0.5 text-xs text-muted-foreground">
                     {item.detail}
                   </p>
                 </div>
@@ -565,7 +548,7 @@ export function InvestorDetailPreview({
                   <p className="truncate text-sm font-medium text-card-foreground">
                     {month.month}
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs tabular-nums text-muted-foreground">
                     {formatCurrency(month.balance)}
                   </p>
                 </div>

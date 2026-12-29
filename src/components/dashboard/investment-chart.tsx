@@ -17,7 +17,6 @@ import {
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -54,6 +53,43 @@ type ChartDatum = MonthlyInvestmentItem & {
 const chartRangeOptions = rangeOptions.filter(
   (option) => option !== "1M" && option !== "YTD",
 );
+
+function parseChartRangeFromUrl(): RangeKey {
+  if (typeof window === "undefined") {
+    return "TODO";
+  }
+
+  const rawRange = new URLSearchParams(window.location.search)
+    .get("range")
+    ?.trim()
+    .toUpperCase();
+
+  const matchedRange = chartRangeOptions.find(
+    (option) => option === rawRange,
+  );
+
+  return matchedRange ?? "TODO";
+}
+
+function syncChartRangeToUrl(nextRange: RangeKey) {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  const url = new URL(window.location.href);
+
+  if (nextRange === "TODO") {
+    url.searchParams.delete("range");
+  } else {
+    url.searchParams.set("range", nextRange);
+  }
+
+  window.history.replaceState(
+    window.history.state,
+    "",
+    `${url.pathname}${url.search}${url.hash}`,
+  );
+}
 
 type ChartTooltipProps = {
   active?: boolean;
@@ -138,20 +174,10 @@ function AnnotationLabel({
         y={-height}
         width={width}
         height={height}
-        rx={8}
+        rx={6}
         fill={colors.fill}
         stroke={colors.stroke}
         strokeWidth={1}
-        style={{ filter: "drop-shadow(0 8px 18px rgba(0, 0, 0, 0.22))" }}
-      />
-      <rect
-        x={rectX + 1}
-        y={-height + 1}
-        width={3}
-        height={height - 2}
-        rx={2}
-        fill={colors.detail}
-        opacity={0.72}
       />
       <text
         x={textX}
@@ -183,7 +209,7 @@ function ChartTooltip({ active, payload }: ChartTooltipProps) {
   }
 
   return (
-    <div className="min-w-64 rounded-lg border bg-popover/95 p-4 text-sm shadow-2xl backdrop-blur">
+    <div className="min-w-64 rounded-lg border border-input bg-popover p-4 text-sm shadow-lg">
       <p className="font-semibold text-popover-foreground">
         {formatMonthOnly(datum.date)}
       </p>
@@ -303,7 +329,12 @@ export function InvestmentChartCard({
 }: {
   monthlyData?: MonthlyInvestmentItem[];
 }) {
-  const [range, setRange] = useState<RangeKey>("TODO");
+  const [range, setRange] = useState<RangeKey>(() => parseChartRangeFromUrl());
+
+  function handleRangeChange(nextRange: RangeKey) {
+    setRange(nextRange);
+    syncChartRangeToUrl(nextRange);
+  }
   const isCompactChart = useCompactChart();
   const visibleData = useMemo(
     () => filterDataByRange(monthlyData, range),
@@ -407,28 +438,23 @@ export function InvestmentChartCard({
   const valueAreaColor = investmentIsPositive ? "#28e184" : "#ff5d5d";
   const latestAnnotationTone = investmentIsPositive ? "positive" : "negative";
   const selectedRangeToneClass = investmentIsPositive
-    ? "data-[state=on]:bg-positive-soft data-[state=on]:text-positive data-[state=on]:shadow-[0_0_18px_rgba(34,197,94,0.16)]"
-    : "data-[state=on]:bg-danger-soft data-[state=on]:text-danger data-[state=on]:shadow-[0_0_18px_rgba(239,68,68,0.14)]";
+    ? "data-[state=on]:bg-positive-soft data-[state=on]:text-positive"
+    : "data-[state=on]:bg-danger-soft data-[state=on]:text-danger";
 
   return (
     <Card className="overflow-hidden">
-      <CardHeader className="flex-col gap-3 p-4 sm:gap-4 sm:p-5 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <CardTitle className="text-sm font-semibold uppercase sm:text-base">
-            Evolución del valor de la inversión
-          </CardTitle>
-          <CardDescription className="mt-1.5 sm:mt-2">
-            Valor de la inversión (€)
-          </CardDescription>
-        </div>
-        <div className="no-scrollbar -mx-1 w-full overflow-x-auto px-1 pb-1 lg:w-auto">
+      <CardHeader className="flex-col gap-3 p-4 sm:gap-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+        <CardTitle className="text-sm font-semibold uppercase sm:text-base">
+          Evolución del valor de la inversión
+        </CardTitle>
+        <div className="-mx-1 w-full overflow-x-auto px-1 pb-1 lg:w-auto">
           <ToggleGroup
             type="single"
             value={range}
             className="min-w-max"
             onValueChange={(value) => {
               if (value) {
-                setRange(value as RangeKey);
+                handleRangeChange(value as RangeKey);
               }
             }}
             aria-label="Seleccionar rango de fechas"
@@ -449,7 +475,7 @@ export function InvestmentChartCard({
       <CardContent className="p-4 pt-0 sm:p-5 sm:pt-0">
         {!chartData.length ? (
           <div className="grid h-[320px] place-items-center rounded-md border bg-muted/18 text-sm text-muted-foreground sm:h-[430px]">
-            Sin datos de inversion todavia.
+            Sin datos de inversión todavía.
           </div>
         ) : (
           <>

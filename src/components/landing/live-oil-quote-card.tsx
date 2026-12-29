@@ -1,17 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Eye } from "lucide-react";
 
 import { OilDropIcon } from "@/components/landing/oil-drop-icon";
 import type { OilQuote } from "@/lib/oil-quote";
 
 const quoteRefreshMs = 60_000;
-const mobileQuoteQuery = "(max-width: 1023px)";
 
 type QuoteStatus = "error" | "loading" | "ready";
 
-const priceFormatter = new Intl.NumberFormat("en-US", {
+const priceFormatter = new Intl.NumberFormat("es-ES", {
   maximumFractionDigits: 2,
   minimumFractionDigits: 2,
 });
@@ -23,18 +21,6 @@ const timeFormatter = new Intl.DateTimeFormat("es-ES", {
 
 function formatUpdatedAt(updatedAt: string) {
   return timeFormatter.format(new Date(updatedAt));
-}
-
-function getQuoteMeta(quote: OilQuote | null) {
-  if (!quote) {
-    return "Conectando cotizacion...";
-  }
-
-  const delayText = quote.delayMinutes
-    ? `delay ${quote.delayMinutes} min`
-    : "tiempo real";
-
-  return `${quote.provider} - ${delayText} - ${formatUpdatedAt(quote.updatedAt)}`;
 }
 
 function useOilQuote(enabled = true) {
@@ -83,41 +69,21 @@ function useOilQuote(enabled = true) {
   return { quote, status };
 }
 
-function useIsMobileQuoteVisible() {
-  const [isVisible, setIsVisible] = useState(false);
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia(mobileQuoteQuery);
-    const updateVisibility = () => setIsVisible(mediaQuery.matches);
-
-    updateVisibility();
-    mediaQuery.addEventListener("change", updateVisibility);
-
-    return () => {
-      mediaQuery.removeEventListener("change", updateVisibility);
-    };
-  }, []);
-
-  return isVisible;
-}
-
 export function LiveOilQuoteInline() {
-  const isMobileQuoteVisible = useIsMobileQuoteVisible();
-  const { quote, status } = useOilQuote(isMobileQuoteVisible);
-
-  if (!isMobileQuoteVisible) {
-    return null;
-  }
+  const { quote, status } = useOilQuote();
 
   const priceLabel = quote
     ? priceFormatter.format(quote.price)
     : status === "error"
       ? "N/D"
-      : "--.--";
+      : "--,--";
 
   return (
-    <span aria-live="polite" className="text-[#171b25]">
-      , {priceLabel} USD/BBL
+    <span
+      aria-live="polite"
+      className="inline-block min-w-[11ch] tabular-nums text-foreground"
+    >
+      {priceLabel} USD/BBL
     </span>
   );
 }
@@ -125,48 +91,55 @@ export function LiveOilQuoteInline() {
 export function LiveOilQuoteCard() {
   const { quote, status } = useOilQuote();
 
-  const priceLabel = quote ? priceFormatter.format(quote.price) : "--.--";
-  const statusLabel =
-    status === "ready" ? "Live" : status === "loading" ? "..." : "N/D";
+  const priceLabel = quote ? priceFormatter.format(quote.price) : "--,--";
+  const delayLabel =
+    status === "error"
+      ? "Sin conexión"
+      : !quote
+        ? "Conectando..."
+        : quote.delayMinutes
+          ? `Diferido ${quote.delayMinutes} min`
+          : "En directo";
   const title = quote
     ? `Proveedor: ${quote.provider} (${quote.providerSymbol}). Modo: ${
         quote.updateMode ?? "actualizado"
       }.`
-    : "Cotizacion pendiente de conectar.";
+    : "Cotización pendiente de conectar.";
 
   return (
-    <div className="w-full max-w-[440px] rounded-[24px] bg-white/[0.11] px-5 py-5 text-white shadow-[0_24px_60px_rgba(0,0,0,0.18)] backdrop-blur-md">
-      <div className="flex items-center gap-4">
-        <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white shadow-[0_16px_34px_rgba(0,0,0,0.16)]">
-          <OilDropIcon className="size-8 text-black" />
+    <section
+      aria-label="Cotización de crudo WTI"
+      className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-card px-5 py-4"
+      title={title}
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full border border-border bg-secondary text-foreground">
+          <OilDropIcon className="size-4" />
         </span>
-        <div>
-          <p className="text-xs font-black uppercase tracking-[0.3em] text-white/78">
-            Cotizacion crudo
-          </p>
-          <p className="mt-2 text-sm font-bold text-white">CL1! - USD/BBL</p>
-        </div>
-      </div>
-      <div className="mt-5 flex items-end justify-between gap-5">
         <div className="min-w-0">
-          <p
-            aria-live="polite"
-            className="text-5xl font-black leading-none text-white sm:text-6xl"
-          >
-            {priceLabel}
+          <p className="truncate text-sm font-medium text-foreground">
+            Crudo WTI (CL1!)
           </p>
-          <p className="mt-2 truncate text-[0.68rem] font-bold uppercase tracking-[0.12em] text-white/50">
-            {status === "error" ? "Cotizacion no disponible" : getQuoteMeta(quote)}
-          </p>
-        </div>
-        <div
-          className="mb-2 flex items-center gap-2 rounded-full bg-white/14 px-3.5 py-2 text-xs font-black uppercase tracking-[0.14em] text-white/72"
-          title={title}
-        >
-          <Eye className="size-4" strokeWidth={1.9} />
-          {statusLabel}
+          <div className="mt-0.5 flex min-h-4 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
+            <span>{delayLabel}</span>
+            {quote ? (
+              <span className="tabular-nums">
+                {formatUpdatedAt(quote.updatedAt)}
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
-    </div>
+
+      <div className="shrink-0 text-right">
+        <p
+          aria-live="polite"
+          className="min-w-[5ch] text-2xl font-semibold leading-none tabular-nums text-foreground"
+        >
+          {priceLabel}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">USD/BBL</p>
+      </div>
+    </section>
   );
 }

@@ -5,6 +5,7 @@ import { KeyRound, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 
 import { BackToLogin, RecoveryShell } from "@/components/auth/recovery-shell";
+import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 
 type ConfirmState = "checking" | "ready" | "confirming" | "invalid";
@@ -63,18 +64,20 @@ export function PasswordRecoveryConfirmPage({
   if (confirmState === "checking" || confirmState === "confirming") {
     return (
       <RecoveryShell>
-        <div className="mt-10 text-center">
-          <LoaderCircle className="mx-auto size-9 animate-spin text-[#171b25]" />
-          <h1 className="mt-6 text-2xl font-black">
-            {confirmState === "confirming"
-              ? "Validando tu enlace"
-              : "Preparando tu recuperación"}
-          </h1>
-          <p className="mt-2 text-sm leading-6 text-[#6f7280]">
-            {confirmState === "confirming"
-              ? "Un momento, estamos comprobando el enlace."
-              : "Un momento, estamos preparando el cambio de contraseña."}
-          </p>
+        <div className="flex items-start gap-3">
+          <LoaderCircle className="mt-0.5 size-5 shrink-0 animate-spin text-muted-foreground" />
+          <div>
+            <h1 className="text-2xl font-semibold text-foreground">
+              {confirmState === "confirming"
+                ? "Validando tu enlace"
+                : "Preparando tu recuperación"}
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              {confirmState === "confirming"
+                ? "Un momento, estamos comprobando el enlace."
+                : "Un momento, estamos preparando el cambio de contraseña."}
+            </p>
+          </div>
         </div>
       </RecoveryShell>
     );
@@ -83,20 +86,19 @@ export function PasswordRecoveryConfirmPage({
   if (confirmState === "invalid") {
     return (
       <RecoveryShell>
-        <div className="mt-9 text-center">
-          <div className="mx-auto grid size-16 place-items-center rounded-full bg-[#fff1f1] text-[#b42318]">
-            <KeyRound className="size-8" strokeWidth={1.8} />
+        <div>
+          <div className="grid size-11 place-items-center rounded-full border border-danger/35 bg-danger-soft text-danger">
+            <KeyRound className="size-5" strokeWidth={1.9} />
           </div>
-          <h1 className="mt-6 text-3xl font-black">Enlace no válido</h1>
-          <p className="mt-3 text-sm leading-6 text-[#6f7280]">
+          <h1 className="mt-4 text-2xl font-semibold text-foreground">
+            Enlace no válido
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
             {errorMessage}
           </p>
-          <Link
-            className="mt-7 flex h-12 items-center justify-center rounded-full bg-[#171b25] px-5 text-sm font-black uppercase tracking-[0.1em] text-white shadow-[0_18px_34px_rgba(23,27,37,0.22)] transition-transform hover:-translate-y-0.5"
-            href="/recuperar-contrasena"
-          >
-            Solicitar otro enlace
-          </Link>
+          <Button asChild className="mt-5 h-11 w-full rounded-full" size="lg">
+            <Link href="/recuperar-contrasena">Solicitar otro enlace</Link>
+          </Button>
           <BackToLogin />
         </div>
       </RecoveryShell>
@@ -105,21 +107,21 @@ export function PasswordRecoveryConfirmPage({
 
   return (
     <RecoveryShell>
-      <div className="mt-9 text-center">
-        <div className="mx-auto grid size-16 place-items-center rounded-full bg-[#f7f5ef] text-[#171b25]">
-          <KeyRound className="size-8" strokeWidth={1.8} />
+      <div>
+        <div className="grid size-11 place-items-center rounded-full border border-border bg-secondary text-muted-foreground">
+          <KeyRound className="size-5" strokeWidth={1.9} />
         </div>
-        <h1 className="mt-6 text-3xl font-black">Confirma tu recuperación</h1>
-        <p className="mt-3 text-sm leading-6 text-[#6f7280]">
-          Pulsa el botón para continuar y elegir una nueva contraseña.
-        </p>
-        <button
-          className="mt-7 flex h-12 w-full items-center justify-center rounded-full bg-[#171b25] px-5 text-sm font-black uppercase tracking-[0.1em] text-white shadow-[0_18px_34px_rgba(23,27,37,0.22)] transition-transform hover:-translate-y-0.5"
+        <h1 className="mt-4 text-2xl font-semibold text-foreground">
+          Confirma tu recuperación
+        </h1>
+        <Button
+          className="mt-5 h-11 w-full rounded-full"
+          size="lg"
           type="button"
           onClick={handleConfirm}
         >
-          Continuar
-        </button>
+          Elegir nueva contraseña
+        </Button>
         <BackToLogin />
       </div>
     </RecoveryShell>

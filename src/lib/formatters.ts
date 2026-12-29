@@ -67,7 +67,7 @@ const monthNameFormatter = new Intl.DateTimeFormat("es-ES", {
   month: "long",
 });
 
-const axisMonthFormatter = new Intl.DateTimeFormat("en-US", {
+const axisMonthFormatter = new Intl.DateTimeFormat("es-ES", {
   month: "short",
   year: "2-digit",
 });
@@ -78,13 +78,13 @@ const compactSpanishMonthFormatter = new Intl.DateTimeFormat("es-ES", {
 });
 
 const fullDateFormatter = new Intl.DateTimeFormat("es-ES", {
-  day: "2-digit",
-  month: "long",
+  day: "numeric",
+  month: "short",
   year: "numeric",
 });
 
 const shortDateFormatter = new Intl.DateTimeFormat("es-ES", {
-  day: "2-digit",
+  day: "numeric",
   month: "short",
 });
 
@@ -139,7 +139,7 @@ export function formatWholePercent(value: number, options?: { sign?: boolean }) 
 }
 
 export function formatMonthName(date: string) {
-  const formatted = monthFormatter.format(parseDate(date));
+  const formatted = monthFormatter.format(parseDate(date)).replace(" de ", " ");
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
@@ -149,27 +149,31 @@ export function formatMonthOnly(date: string) {
 }
 
 export function formatAxisMonth(date: string) {
-  return axisMonthFormatter.format(parseDate(date));
+  const formatted = normalizeSpanishShortMonth(
+    axisMonthFormatter.format(parseDate(date)).replace(/\./g, ""),
+  );
+
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 export function formatCompactSpanishMonth(date: string) {
   const formatted = normalizeSpanishShortMonth(
-    compactSpanishMonthFormatter.format(parseDate(date)).replace(".", ""),
+    compactSpanishMonthFormatter.format(parseDate(date)).replace(/\./g, ""),
   );
 
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 export function formatFullDate(date: string) {
-  return fullDateFormatter.format(parseDate(date));
+  return normalizeSpanishShortMonth(
+    fullDateFormatter.format(parseDate(date)).replace(/\./g, ""),
+  );
 }
 
 export function formatShortDate(date: string) {
-  const formatted = normalizeSpanishShortMonth(
-    shortDateFormatter.format(parseDate(date)).replace(".", ""),
+  return normalizeSpanishShortMonth(
+    shortDateFormatter.format(parseDate(date)).replace(/\./g, ""),
   );
-
-  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 export function valueTone(value: number) {

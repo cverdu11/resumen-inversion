@@ -7,7 +7,7 @@ function Card({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card"
       className={cn(
-        "glass-panel rounded-lg border text-card-foreground",
+        "rounded-lg border bg-card text-card-foreground",
         className,
       )}
       {...props}

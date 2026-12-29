@@ -1,10 +1,13 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
+  Fragment,
+  useMemo,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
+import {
   Check,
   Copy,
   Eye,
@@ -15,8 +18,10 @@ import {
   Save,
   Trash2,
   UsersRound,
+  X,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 
 import {
@@ -32,11 +37,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input, selectClassName } from "@/components/ui/input";
+import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
@@ -54,33 +60,53 @@ import {
 import type { InvestorAccessCredentials } from "@/lib/investor-access";
 import { cn } from "@/lib/utils";
 
-const editInputClassName =
-  "h-9 w-full rounded-md border bg-background/45 px-3 text-sm text-card-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/30";
-
 const editLabelClassName =
-  "text-xs font-semibold uppercase text-muted-foreground";
+  "text-xs font-medium text-muted-foreground";
 
-const accessButtonClassName = "h-10 w-full justify-center sm:w-52";
+function isInteractiveRowTarget(
+  target: EventTarget | null,
+  currentTarget: EventTarget | null,
+) {
+  return (
+    target instanceof Element &&
+    target !== currentTarget &&
+    Boolean(
+      target.closest(
+        'button, a, input, select, textarea, label, [role="button"]',
+      ),
+    )
+  );
+}
 
 const accessStatusCopy: Record<string, string> = {
   manual:
-    "Credenciales generadas. Copialas y envialas manualmente al inversor.",
+    "Credenciales generadas. Cópialas y envíalas manualmente al inversor.",
 };
 
 const accessErrorCopy: Record<string, string> = {
   auth_config:
-    "Email guardado, pero falta configurar SUPABASE_SERVICE_ROLE_KEY para crear el usuario de acceso.",
-  auth_create: "No se pudo crear o actualizar el usuario de acceso.",
-  duplicate_email: "Ese email ya esta asignado a otro inversor.",
-  invalid_email: "El email del inversor no es valido.",
-  missing_email: "Anade un email al inversor antes de enviar credenciales.",
+    "Email guardado, pero falta configurar el acceso automático en el servidor. Contacta con soporte técnico.",
+  auth_create:
+    "No se pudo crear o actualizar el usuario de acceso. Revisa el email e inténtalo de nuevo.",
+  duplicate_email: "Ese email ya está asignado a otro inversor.",
+  invalid_email: "El formato del email del inversor no es válido.",
+  missing_email: "Añade un email al inversor antes de generar credenciales.",
   trader_email: "Ese email pertenece a una cuenta trader activa.",
 };
 
 const investorErrorCopy: Record<string, string> = {
+  delete:
+    "No se pudo eliminar el inversor. Comprueba tu conexión e inténtalo de nuevo.",
   duplicate_email: accessErrorCopy.duplicate_email,
   invalid_email: accessErrorCopy.invalid_email,
+  missing:
+    "Faltan datos obligatorios o el importe inicial no es válido. Revisa los campos.",
+  movement:
+    "No se pudo guardar el movimiento. Verifica la fecha y que el importe sea mayor que 0.",
+  not_found: "No se encontró el inversor seleccionado.",
   trader_email: accessErrorCopy.trader_email,
+  update:
+    "No se pudieron guardar los cambios del inversor. Revisa los campos e inténtalo de nuevo.",
 };
 
 type InvestorSortKey =
@@ -110,7 +136,7 @@ const statusStyles: Record<
 > = {
   active: {
     label: "Activo",
-    className: "border-positive/35 bg-positive-soft text-positive",
+    className: "",
   },
   watch: {
     label: "Seguimiento",
@@ -122,7 +148,7 @@ const statusStyles: Record<
   },
   paused: {
     label: "Pausado",
-    className: "border-muted-foreground/30 bg-muted/60 text-muted-foreground",
+    className: "border-border bg-muted text-muted-foreground",
   },
 };
 
@@ -148,10 +174,18 @@ const firstSortDirection: Record<InvestorSortKey, SortDirection> = {
 export function InvestorStatusPill({ status }: { status: InvestorStatus }) {
   const styles = statusStyles[status];
 
+  if (status === "active") {
+    return (
+      <span className="text-xs font-medium text-muted-foreground">
+        {styles.label}
+      </span>
+    );
+  }
+
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-md border px-2 py-1 text-[0.68rem] font-semibold uppercase",
+        "inline-flex items-center rounded-sm border px-2 py-0.5 text-xs font-medium",
         styles.className,
       )}
     >
@@ -212,101 +246,62 @@ function sortInvestors(
   });
 }
 
-function SortableTableHead({
-  align = "left",
-  children,
-  className,
-  onSort,
-  sortConfig,
-  sortKey,
-}: {
-  align?: "left" | "right";
-  children: ReactNode;
-  className?: string;
-  onSort: (sortKey: InvestorSortKey) => void;
-  sortConfig: InvestorSortConfig | null;
-  sortKey: InvestorSortKey;
-}) {
-  const isActive = sortConfig?.key === sortKey;
-  const ariaSort = isActive
-    ? sortConfig.direction === "asc"
-      ? "ascending"
-      : "descending"
-    : "none";
-  const SortIcon = !isActive
-    ? ArrowUpDown
-    : sortConfig.direction === "asc"
-      ? ArrowUp
-      : ArrowDown;
+function DeleteInvestorButton({ investorName }: { investorName: string }) {
+  const { pending, action } = useFormStatus();
+  const isDeleting = pending && action === deleteInvestor;
 
   return (
-    <TableHead aria-sort={ariaSort} className={className}>
-      <button
-        className={cn(
-          "inline-flex w-full items-center gap-1.5 rounded-md py-1 text-xs font-medium uppercase text-muted-foreground transition-colors hover:text-card-foreground",
-          align === "right" ? "justify-end" : "justify-start",
-          isActive && "text-card-foreground",
-        )}
-        onClick={() => onSort(sortKey)}
-        title="Ordenar"
-        type="button"
-      >
-        <span>{children}</span>
-        <SortIcon
-          className={cn(
-            "size-3.5 shrink-0",
-            isActive ? "text-primary" : "text-muted-foreground/70",
-          )}
-        />
-      </button>
-    </TableHead>
-  );
-}
-
-function DeleteInvestorButton() {
-  const { pending } = useFormStatus();
-
-  return (
-    <button
+    <Button
       type="submit"
+      formAction={deleteInvestor}
+      formNoValidate
+      variant="ghost"
+      size="sm"
       disabled={pending}
-      className="flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-semibold text-danger transition-colors hover:bg-danger-soft disabled:cursor-default disabled:opacity-55"
+      className="text-danger hover:bg-danger-soft hover:text-danger"
+      onClick={(event) => {
+        if (
+          !window.confirm(
+            `¿Eliminar a ${investorName} del dashboard y la base de datos?`,
+          )
+        ) {
+          event.preventDefault();
+        }
+      }}
     >
-      <Trash2 className="size-4" />
-      {pending ? "Eliminando..." : "Eliminar inversor"}
-    </button>
+      <Trash2 data-icon="inline-start" />
+      {isDeleting ? "Eliminando..." : "Eliminar inversor"}
+    </Button>
   );
 }
 
 function UpdateInvestorButton() {
-  const { pending } = useFormStatus();
+  const { pending, action } = useFormStatus();
+  const isSaving = pending && action === updateInvestor;
 
   return (
-    <Button
-      className={accessButtonClassName}
-      type="submit"
-      size="sm"
-      disabled={pending}
-    >
+    <Button type="submit" size="sm" disabled={pending}>
       <Save data-icon="inline-start" />
-      {pending ? "Guardando..." : "Guardar cambios"}
+      {isSaving ? "Guardando..." : "Guardar cambios"}
     </Button>
   );
 }
 
 function SendInvestorAccessButton() {
-  const { pending } = useFormStatus();
+  const { pending, action } = useFormStatus();
+  const isSending = pending && action === sendInvestorAccess;
 
   return (
     <Button
-      className={accessButtonClassName}
       type="submit"
+      formAction={sendInvestorAccess}
+      formNoValidate
       size="sm"
       variant="outline"
       disabled={pending}
     >
       <Mail data-icon="inline-start" />
-      {pending ? "Generando..." : "Generar credenciales"}
+      {isSending ? "Generando..." : "Generar credenciales"}
     </Button>
   );
 }
@@ -317,12 +312,17 @@ function InvestorAccessCredentialsPanel({
   credentials: InvestorAccessCredentials;
 }) {
   const [isCopied, setIsCopied] = useState(false);
+  const [isDismissed, setIsDismissed] = useState(false);
   const credentialsText = [
     `Inversor: ${credentials.investorName}`,
     `Usuario: ${credentials.email}`,
-    `Contrasena: ${credentials.password}`,
-    `Login: ${credentials.loginUrl}`,
+    `Contraseña: ${credentials.password}`,
+    `Acceso: ${credentials.loginUrl}`,
   ].join("\n");
+
+  if (isDismissed) {
+    return null;
+  }
 
   async function copyCredentials() {
     try {
@@ -335,36 +335,36 @@ function InvestorAccessCredentialsPanel({
   }
 
   return (
-    <div className="border-b bg-background/26 px-5 py-4">
+    <div className="border-b bg-muted/45 px-5 py-4">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-card-foreground">
-            Credenciales temporales listas para copiar
+            Credenciales temporales para {credentials.investorName}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Puedes enviarlas manualmente al inversor. La contrasena se regenera
-            cada vez que pulsas generar credenciales.
+            Cópialas para enviarlas al inversor. La contraseña se regenera cada
+            vez que generas nuevas credenciales.
           </p>
           <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-            <div className="rounded-md border bg-background/45 px-3 py-2">
-              <p className="text-[0.68rem] font-semibold uppercase text-muted-foreground">
+            <div className="rounded-md bg-secondary/60 px-3 py-2">
+              <p className="text-xs font-medium text-muted-foreground">
                 Usuario
               </p>
               <p className="mt-1 truncate font-semibold text-card-foreground">
                 {credentials.email}
               </p>
             </div>
-            <div className="rounded-md border bg-background/45 px-3 py-2">
-              <p className="text-[0.68rem] font-semibold uppercase text-muted-foreground">
-                Contrasena
+            <div className="rounded-md bg-secondary/60 px-3 py-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                Contraseña
               </p>
               <p className="mt-1 font-semibold tracking-normal text-card-foreground">
                 {credentials.password}
               </p>
             </div>
-            <div className="rounded-md border bg-background/45 px-3 py-2">
-              <p className="text-[0.68rem] font-semibold uppercase text-muted-foreground">
-                Login
+            <div className="rounded-md bg-secondary/60 px-3 py-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                Acceso
               </p>
               <p className="mt-1 truncate font-semibold text-card-foreground">
                 {credentials.loginUrl}
@@ -372,131 +372,135 @@ function InvestorAccessCredentialsPanel({
             </div>
           </div>
         </div>
-        <Button
-          className="shrink-0 justify-center"
-          onClick={copyCredentials}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          {isCopied ? (
-            <Check data-icon="inline-start" />
-          ) : (
-            <Copy data-icon="inline-start" />
-          )}
-          {isCopied ? "Copiado" : "Copiar credenciales"}
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            className="justify-center"
+            onClick={copyCredentials}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {isCopied ? (
+              <Check data-icon="inline-start" />
+            ) : (
+              <Copy data-icon="inline-start" />
+            )}
+            {isCopied ? "Copiado" : "Copiar credenciales"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            aria-label="Cerrar panel de credenciales"
+            onClick={() => setIsDismissed(true)}
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
       </div>
     </div>
   );
 }
 
 function InvestorEditPanel({ investor }: { investor: MockInvestor }) {
+  const fullName = getInvestorFullName(investor);
+
   return (
-    <div className="grid gap-4 rounded-md border bg-background/24 p-4">
-      <form action={updateInvestor} className="grid gap-4">
-        <input type="hidden" name="current_slug" value={investor.slug} />
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
-          <label className="grid gap-1.5">
-            <span className={editLabelClassName}>Nombre</span>
-            <input
-              className={editInputClassName}
-              name="name"
-              defaultValue={investor.name}
-              required
-            />
-          </label>
-          <label className="grid gap-1.5">
-            <span className={editLabelClassName}>Apellidos</span>
-            <input
-              className={editInputClassName}
-              name="surname"
-              defaultValue={investor.surname}
-              required
-            />
-          </label>
-          <label className="grid gap-1.5">
-            <span className={editLabelClassName}>Email inversor</span>
-            <input
-              className={editInputClassName}
-              name="email"
-              type="email"
-              inputMode="email"
-              defaultValue={investor.email ?? ""}
-              placeholder="inversor@email.com"
-            />
-          </label>
-          <label className="grid gap-1.5">
-            <span className={editLabelClassName}>Fecha inicio</span>
-            <input
-              className={editInputClassName}
-              lang="es-ES"
-              name="start_date"
-              type="date"
-              defaultValue={investor.startDate}
-              required
-            />
-          </label>
-          <label className="grid gap-1.5">
-            <span className={editLabelClassName}>Aportación inicial</span>
-            <input
-              className={cn(editInputClassName, "tabular-nums")}
-              name="initial_contribution"
-              type="text"
-              inputMode="decimal"
-              defaultValue={String(investor.initialContribution)}
-              required
-            />
-          </label>
-          <label className="grid gap-1.5">
-            <span className={editLabelClassName}>Estado</span>
-            <select
-              className={editInputClassName}
-              name="status"
-              defaultValue={investor.status}
-            >
-              <option value="active">Activo</option>
-              <option value="pending">Pendiente</option>
-              <option value="watch">Seguimiento</option>
-              <option value="paused">Pausado</option>
-            </select>
-          </label>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground">
-            La ruta se actualiza automaticamente si cambias el nombre. Si
-            anades o cambias el email, se generaran nuevas credenciales.
-          </p>
-          <div className="w-full sm:w-auto">
-            <UpdateInvestorButton />
+    <form action={updateInvestor} className="grid gap-5 rounded-md bg-muted/45 p-4">
+      <input type="hidden" name="current_slug" value={investor.slug} />
+      <input type="hidden" name="slug" value={investor.slug} />
+
+      <div className="grid gap-5 xl:grid-cols-2 xl:gap-8">
+        <fieldset className="grid gap-2.5">
+          <legend className="text-xs font-semibold text-card-foreground">
+            Inversor y acceso
+          </legend>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="grid gap-1.5">
+              <span className={editLabelClassName}>Nombre</span>
+              <Input
+                className="h-9"
+                name="name"
+                defaultValue={investor.name}
+                required
+              />
+            </label>
+            <label className="grid gap-1.5">
+              <span className={editLabelClassName}>Apellidos</span>
+              <Input
+                className="h-9"
+                name="surname"
+                defaultValue={investor.surname}
+                required
+              />
+            </label>
+            <label className="grid gap-1.5">
+              <span className={editLabelClassName}>Email inversor</span>
+              <Input
+                className="h-9"
+                name="email"
+                type="email"
+                inputMode="email"
+                defaultValue={investor.email ?? ""}
+                placeholder="inversor@email.com"
+              />
+            </label>
           </div>
-        </div>
-      </form>
-      {investor.email ? (
-        <form action={sendInvestorAccess} className="flex justify-end">
-          <input type="hidden" name="slug" value={investor.slug} />
-          <SendInvestorAccessButton />
-        </form>
-      ) : null}
-      <div className="border-t pt-3">
-        <form
-          action={deleteInvestor}
-          className="max-w-56"
-          onSubmit={(event) => {
-            if (
-              !window.confirm(
-                `Eliminar a ${getInvestorFullName(investor)} del dashboard y la base de datos?`,
-              )
-            ) {
-              event.preventDefault();
-            }
-          }}
-        >
-          <input type="hidden" name="slug" value={investor.slug} />
-          <DeleteInvestorButton />
-        </form>
+        </fieldset>
+
+        <fieldset className="grid gap-2.5">
+          <legend className="text-xs font-semibold text-card-foreground">
+            Inversión inicial
+          </legend>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="grid gap-1.5">
+              <span className={editLabelClassName}>Fecha inicio</span>
+              <Input
+                className="h-9"
+                lang="es-ES"
+                name="start_date"
+                type="date"
+                defaultValue={investor.startDate}
+                required
+              />
+            </label>
+            <label className="grid gap-1.5">
+              <span className={editLabelClassName}>Aportación inicial</span>
+              <Input
+                className="h-9 tabular-nums"
+                name="initial_contribution"
+                type="text"
+                inputMode="decimal"
+                defaultValue={String(investor.initialContribution)}
+                required
+              />
+            </label>
+            <label className="grid gap-1.5">
+              <span className={editLabelClassName}>Estado</span>
+              <select
+                className={cn(selectClassName, "h-9")}
+                name="status"
+                defaultValue={investor.status}
+              >
+                <option value="active">Activo</option>
+                <option value="pending">Pendiente</option>
+                <option value="watch">Seguimiento</option>
+                <option value="paused">Pausado</option>
+              </select>
+            </label>
+          </div>
+        </fieldset>
       </div>
-    </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
+        <DeleteInvestorButton investorName={fullName} />
+        <div className="flex flex-wrap items-center gap-2">
+          {investor.email ? <SendInvestorAccessButton /> : null}
+          <UpdateInvestorButton />
+        </div>
+      </div>
+    </form>
   );
 }
 
@@ -504,98 +508,121 @@ function MobileInvestorCard({
   investor,
   isEditing,
   isSelected,
+  onSelect,
   onToggleEdit,
 }: {
   investor: MockInvestor;
   isEditing: boolean;
   isSelected: boolean;
+  onSelect: () => void;
   onToggleEdit: () => void;
 }) {
+  function handleCardClick(event: MouseEvent<HTMLDivElement>) {
+    if (isInteractiveRowTarget(event.target, event.currentTarget)) {
+      return;
+    }
+
+    onSelect();
+  }
+
+  function handleCardKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (
+      (event.key !== "Enter" && event.key !== " ") ||
+      isInteractiveRowTarget(event.target, event.currentTarget)
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    onSelect();
+  }
+
   return (
     <div
       className={cn(
-        "w-full border-b px-4 py-4 text-left transition-colors last:border-b-0 hover:bg-secondary/35",
-        isSelected && "bg-secondary/55",
+        "border-b last:border-b-0",
+        isSelected && "bg-secondary/45",
       )}
     >
-      <span className="flex items-start justify-between gap-3">
-        <span className="flex min-w-0 items-start gap-3">
-          <Button
-            variant={isEditing ? "secondary" : "ghost"}
-            size="icon"
-            className="size-8 rounded-sm"
-            aria-label={`Editar ${getInvestorFullName(investor)}`}
-            onClick={onToggleEdit}
-          >
-            <Pencil data-icon="inline-start" />
-          </Button>
-          <Link
-            href={isSelected ? "/admin" : `/admin?investor=${investor.slug}`}
-            className="min-w-0"
-            aria-current={isSelected ? "true" : undefined}
-          >
-            <span className="block truncate text-sm font-semibold text-card-foreground">
-              {getInvestorFullName(investor)}
-            </span>
-            <span className="mt-1 block truncate text-xs text-muted-foreground">
-              ID {investor.id.replace("inv-", "")}
-            </span>
-            <span className="mt-1 block truncate text-xs text-muted-foreground">
-              {investor.email ?? "Sin email de acceso"}
-            </span>
-          </Link>
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          <InvestorStatusPill status={investor.status} />
-        </span>
-      </span>
+      <div
+        tabIndex={0}
+        onClick={handleCardClick}
+        onKeyDown={handleCardKeyDown}
+        className="w-full cursor-pointer px-4 py-4 text-left transition-colors hover:bg-secondary/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <Button
+              type="button"
+              variant={isEditing ? "secondary" : "ghost"}
+              size="icon"
+              className="size-8 rounded-sm"
+              aria-label={`Editar ${getInvestorFullName(investor)}`}
+              onClick={onToggleEdit}
+            >
+              <Pencil data-icon="inline-start" />
+            </Button>
+            <Link
+              href={isSelected ? "/admin" : `/admin?investor=${investor.slug}`}
+              className="min-w-0"
+              aria-current={isSelected ? "true" : undefined}
+            >
+              <span className="block truncate text-sm font-semibold text-card-foreground">
+                {getInvestorFullName(investor)}
+              </span>
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                {investor.email ?? "Sin email de acceso"}
+              </span>
+            </Link>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <InvestorStatusPill status={investor.status} />
+          </div>
+        </div>
 
-      <span className="mt-4 grid grid-cols-2 gap-2">
-        <span className="rounded-md border bg-background/28 px-3 py-2">
-          <span className="block text-[0.68rem] font-medium uppercase text-muted-foreground">
-            Balance
-          </span>
-          <span className="mt-1 block text-sm font-semibold tabular-nums text-card-foreground">
-            {formatCurrency(investor.currentBalance)}
-          </span>
-        </span>
-        <span className="rounded-md border bg-background/28 px-3 py-2">
-          <span className="block text-[0.68rem] font-medium uppercase text-muted-foreground">
-            Beneficio
-          </span>
-          <span
-            className={cn(
-              "mt-1 block text-sm font-semibold tabular-nums",
-              valueTone(investor.profit),
-            )}
-          >
-            {formatCurrency(investor.profit, { sign: true })}
-          </span>
-        </span>
-        <span className="rounded-md border bg-background/28 px-3 py-2">
-          <span className="block text-[0.68rem] font-medium uppercase text-muted-foreground">
-            Inicio
-          </span>
-          <span className="mt-1 block text-sm font-semibold tabular-nums text-card-foreground">
-            {formatFullDate(investor.startDate)}
-          </span>
-        </span>
-        <span className="rounded-md border bg-background/28 px-3 py-2">
-          <span className="block text-[0.68rem] font-medium uppercase text-muted-foreground">
-            Rentabilidad
-          </span>
-          <span
-            className={cn(
-              "mt-1 block text-sm font-semibold tabular-nums",
-              valueTone(investor.profitabilityPct),
-            )}
-          >
-            {formatPercent(investor.profitabilityPct, { sign: true })}
-          </span>
-        </span>
-      </span>
+        <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 pl-11">
+          <div>
+            <span className="block text-xs text-muted-foreground">Balance</span>
+            <span className="mt-0.5 block text-sm font-semibold tabular-nums text-card-foreground">
+              {formatCurrency(investor.currentBalance)}
+            </span>
+          </div>
+          <div>
+            <span className="block text-xs text-muted-foreground">
+              Beneficio
+            </span>
+            <span
+              className={cn(
+                "mt-0.5 block text-sm font-semibold tabular-nums",
+                valueTone(investor.profit),
+              )}
+            >
+              {formatCurrency(investor.profit, { sign: true })}
+            </span>
+          </div>
+          <div>
+            <span className="block text-xs text-muted-foreground">Inicio</span>
+            <span className="mt-0.5 block text-sm font-semibold tabular-nums text-card-foreground">
+              {formatFullDate(investor.startDate)}
+            </span>
+          </div>
+          <div>
+            <span className="block text-xs text-muted-foreground">
+              Rentabilidad
+            </span>
+            <span
+              className={cn(
+                "mt-0.5 block text-sm font-semibold tabular-nums",
+                valueTone(investor.profitabilityPct),
+              )}
+            >
+              {formatPercent(investor.profitabilityPct, { sign: true })}
+            </span>
+          </div>
+        </div>
+      </div>
       {isEditing ? (
-        <div className="mt-4">
+        <div className="px-4 pb-4">
           <InvestorEditPanel investor={investor} />
         </div>
       ) : null}
@@ -618,6 +645,7 @@ export function InvestorTable({
   investors: MockInvestor[];
   selectedInvestorId: string;
 }) {
+  const router = useRouter();
   const [isCreating, setIsCreating] = useState(false);
   const [editingInvestorSlug, setEditingInvestorSlug] = useState<string | null>(
     null,
@@ -627,6 +655,11 @@ export function InvestorTable({
     () => sortInvestors(investors, sortConfig),
     [investors, sortConfig],
   );
+
+  function selectInvestor(investor: MockInvestor) {
+    const isSelected = selectedInvestorId === investor.id;
+    router.push(isSelected ? "/admin" : `/admin?investor=${investor.slug}`);
+  }
 
   function toggleEditingInvestor(slug: string) {
     setEditingInvestorSlug((currentSlug) =>
@@ -654,15 +687,10 @@ export function InvestorTable({
     <Card className="overflow-hidden">
       <CardHeader className="flex-col items-start gap-4 border-b p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="flex min-w-0 items-center gap-3">
-          <UsersRound className="size-5 shrink-0 text-card-foreground" />
-          <div className="min-w-0">
-            <CardTitle className="text-base font-semibold uppercase">
-              Inversores
-            </CardTitle>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {investors.length} perfiles en cartera
-            </p>
-          </div>
+          <UsersRound className="size-5 shrink-0 text-muted-foreground" />
+          <CardTitle className="text-base font-semibold uppercase">
+            Inversores
+          </CardTitle>
         </div>
         <Button
           variant={isCreating ? "secondary" : "outline"}
@@ -680,7 +708,7 @@ export function InvestorTable({
       {investorError ? (
         <div className="border-b bg-danger-soft px-5 py-3 text-sm font-medium text-danger">
           {investorErrorCopy[investorError] ??
-            "No se pudo guardar el cambio. Revisa los datos e intentalo de nuevo."}
+            "No se pudo guardar el cambio. Revisa los datos e inténtalo de nuevo."}
         </div>
       ) : null}
       {accessStatus && accessStatusCopy[accessStatus] ? (
@@ -700,7 +728,7 @@ export function InvestorTable({
         <div className="lg:hidden">
           {investors.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-              No hay inversores registrados todavia.
+              No hay inversores registrados todavía.
             </div>
           ) : null}
           {sortedInvestors.map((investor) => (
@@ -709,18 +737,19 @@ export function InvestorTable({
               investor={investor}
               isEditing={editingInvestorSlug === investor.slug}
               isSelected={selectedInvestorId === investor.id}
+              onSelect={() => selectInvestor(investor)}
               onToggleEdit={() => toggleEditingInvestor(investor.slug)}
             />
           ))}
         </div>
         <Table
           containerClassName="hidden lg:block"
-          className="min-w-[1108px] [&_td]:px-3 [&_th]:px-3"
+          className="min-w-[960px] [&_td]:px-2.5 [&_th]:px-2.5"
         >
           <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur">
             <TableRow className="hover:bg-transparent">
               <SortableTableHead
-                className="min-w-[220px]"
+                className="min-w-[190px]"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="name"
@@ -728,7 +757,7 @@ export function InvestorTable({
                 Inversor
               </SortableTableHead>
               <SortableTableHead
-                className="min-w-[90px]"
+                className="min-w-[88px]"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="startDate"
@@ -737,7 +766,7 @@ export function InvestorTable({
               </SortableTableHead>
               <SortableTableHead
                 align="right"
-                className="min-w-[124px] text-right"
+                className="min-w-[100px] text-right"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="initialContribution"
@@ -746,7 +775,7 @@ export function InvestorTable({
               </SortableTableHead>
               <SortableTableHead
                 align="right"
-                className="min-w-[150px] text-right"
+                className="min-w-[110px] text-right"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="additionalContributions"
@@ -755,7 +784,7 @@ export function InvestorTable({
               </SortableTableHead>
               <SortableTableHead
                 align="right"
-                className="min-w-[110px] text-right"
+                className="min-w-[92px] text-right"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="withdrawals"
@@ -764,7 +793,7 @@ export function InvestorTable({
               </SortableTableHead>
               <SortableTableHead
                 align="right"
-                className="min-w-[135px] text-right"
+                className="min-w-[108px] text-right"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="currentBalance"
@@ -773,7 +802,7 @@ export function InvestorTable({
               </SortableTableHead>
               <SortableTableHead
                 align="right"
-                className="min-w-[105px] text-right"
+                className="min-w-[96px] text-right"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="profit"
@@ -782,7 +811,7 @@ export function InvestorTable({
               </SortableTableHead>
               <SortableTableHead
                 align="right"
-                className="min-w-[120px] text-right"
+                className="min-w-[100px] text-right"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="profitabilityPct"
@@ -790,7 +819,7 @@ export function InvestorTable({
                 Rentabilidad
               </SortableTableHead>
               <SortableTableHead
-                className="min-w-[95px]"
+                className="min-w-[84px]"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="status"
@@ -806,7 +835,7 @@ export function InvestorTable({
                   colSpan={9}
                   className="h-28 text-center text-sm text-muted-foreground"
                 >
-                  No hay inversores registrados todavia.
+                  No hay inversores registrados todavía.
                 </TableCell>
               </TableRow>
             ) : null}
@@ -816,11 +845,40 @@ export function InvestorTable({
               return (
                 <Fragment key={investor.id}>
                   <TableRow
+                    tabIndex={0}
                     data-state={isSelected ? "selected" : undefined}
+                    className="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+                    onClick={(event) => {
+                      if (
+                        isInteractiveRowTarget(
+                          event.target,
+                          event.currentTarget,
+                        )
+                      ) {
+                        return;
+                      }
+
+                      selectInvestor(investor);
+                    }}
+                    onKeyDown={(event) => {
+                      if (
+                        (event.key !== "Enter" && event.key !== " ") ||
+                        isInteractiveRowTarget(
+                          event.target,
+                          event.currentTarget,
+                        )
+                      ) {
+                        return;
+                      }
+
+                      event.preventDefault();
+                      selectInvestor(investor);
+                    }}
                   >
                     <TableCell>
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2.5">
                         <Button
+                          type="button"
                           variant={
                             editingInvestorSlug === investor.slug
                               ? "secondary"
@@ -834,7 +892,7 @@ export function InvestorTable({
                           <Pencil data-icon="inline-start" />
                         </Button>
                         <Button
-                          variant={isSelected ? "default" : "ghost"}
+                          variant={isSelected ? "secondary" : "ghost"}
                           size="icon"
                           className="size-8 rounded-sm"
                           aria-label={
@@ -866,10 +924,7 @@ export function InvestorTable({
                           <p className="truncate font-medium text-card-foreground">
                             {getInvestorFullName(investor)}
                           </p>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            ID {investor.id.replace("inv-", "")}
-                          </p>
-                          <p className="mt-1 truncate text-xs text-muted-foreground">
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
                             {investor.email ?? "Sin email de acceso"}
                           </p>
                         </div>

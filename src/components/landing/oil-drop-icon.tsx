@@ -12,7 +12,8 @@ export function OilDropIcon({ className = "" }: { className?: string }) {
       />
       <path
         d="M23.7 38.7C23.7 44.1 27.18 48.1 32.12 49.18"
-        stroke="rgba(255,255,255,0.58)"
+        stroke="var(--background)"
+        strokeOpacity="0.4"
         strokeLinecap="round"
         strokeWidth="4"
       />

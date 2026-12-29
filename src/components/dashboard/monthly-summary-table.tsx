@@ -1,10 +1,7 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState } from "react";
 import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
   CalendarDays,
   ChevronDown,
   ChevronLeft,
@@ -19,11 +16,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
@@ -73,6 +70,21 @@ const firstMonthlySortDirection: Record<MonthlySortKey, SortDirection> = {
   withdrawals: "desc",
 };
 
+function isInteractiveRowTarget(
+  target: EventTarget | null,
+  currentTarget: EventTarget | null,
+) {
+  return (
+    target instanceof Element &&
+    target !== currentTarget &&
+    Boolean(
+      target.closest(
+        'button, a, input, select, textarea, label, [role="button"]',
+      ),
+    )
+  );
+}
+
 function csvEscape(value: string | number) {
   return `"${String(value).replaceAll('"', '""')}"`;
 }
@@ -120,57 +132,6 @@ function sortMonthlyRows(
   });
 }
 
-function SortableMonthlyHead({
-  align = "left",
-  children,
-  className,
-  onSort,
-  sortConfig,
-  sortKey,
-}: {
-  align?: "left" | "right";
-  children: ReactNode;
-  className?: string;
-  onSort: (sortKey: MonthlySortKey) => void;
-  sortConfig: MonthlySortConfig;
-  sortKey: MonthlySortKey;
-}) {
-  const isActive = sortConfig.key === sortKey;
-  const ariaSort = isActive
-    ? sortConfig.direction === "asc"
-      ? "ascending"
-      : "descending"
-    : "none";
-  const SortIcon = !isActive
-    ? ArrowUpDown
-    : sortConfig.direction === "asc"
-      ? ArrowUp
-      : ArrowDown;
-
-  return (
-    <TableHead aria-sort={ariaSort} className={className}>
-      <button
-        className={cn(
-          "inline-flex w-full items-center gap-1.5 rounded-md py-1 text-xs font-medium uppercase text-muted-foreground transition-colors hover:text-card-foreground",
-          align === "right" ? "justify-end" : "justify-start",
-          isActive && "text-card-foreground",
-        )}
-        onClick={() => onSort(sortKey)}
-        title="Ordenar"
-        type="button"
-      >
-        <span>{children}</span>
-        <SortIcon
-          className={cn(
-            "size-3.5 shrink-0",
-            isActive ? "text-primary" : "text-muted-foreground/70",
-          )}
-        />
-      </button>
-    </TableHead>
-  );
-}
-
 function WeeklyBreakdown({
   month,
   movements,
@@ -181,13 +142,13 @@ function WeeklyBreakdown({
   weeks: WeeklyInvestmentItem[];
 }) {
   return (
-    <div className="border-t bg-muted/18 px-4 py-4 sm:px-5">
+    <div className="border-t bg-muted/40 px-4 py-4 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-card-foreground">
             Resultado mensual neto
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">{month.month}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{month.month}</p>
         </div>
         <p
           className={cn(
@@ -202,13 +163,13 @@ function WeeklyBreakdown({
         {weeks.map((week) => (
           <div
             key={week.id}
-            className="flex items-center justify-between gap-3 rounded-md border bg-background/35 px-3 py-2"
+            className="flex items-center justify-between gap-3 rounded-md bg-background/55 px-3 py-2"
           >
             <div className="min-w-0">
               <p className="truncate text-xs font-medium text-card-foreground">
                 {week.week}
               </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
+              <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
                 {formatShortDate(week.startDate)} -{" "}
                 {formatShortDate(week.endDate)}
               </p>
@@ -225,7 +186,7 @@ function WeeklyBreakdown({
         ))}
       </div>
       {movements.length ? (
-        <div className="mt-4 rounded-md border bg-background/30 p-3">
+        <div className="mt-4 border-t border-border/70 pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-card-foreground">
               Aportaciones y retiradas
@@ -241,16 +202,19 @@ function WeeklyBreakdown({
               return (
                 <div
                   key={movement.id}
-                  className="flex items-center justify-between gap-3 rounded-md border bg-muted/18 px-3 py-2"
+                  className="flex items-center justify-between gap-3 rounded-md bg-background/55 px-3 py-2"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-xs font-medium text-card-foreground">
                       {movement.type === "aportacion"
-                        ? "Aportacion"
+                        ? "Aportación"
                         : "Retirada"}
                     </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {formatShortDate(movement.date)} - {movement.note}
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
+                      <span className="tabular-nums">
+                        {formatShortDate(movement.date)}
+                      </span>
+                      <span>{movement.note}</span>
                     </p>
                   </div>
                   <span
@@ -281,13 +245,11 @@ function MobileMetric({
   tone?: string;
 }) {
   return (
-    <span className="rounded-md border bg-background/28 px-3 py-2">
-      <span className="block text-[0.68rem] font-medium uppercase text-muted-foreground">
-        {label}
-      </span>
+    <span>
+      <span className="block text-xs text-muted-foreground">{label}</span>
       <span
         className={cn(
-          "mt-1 block text-sm font-semibold tabular-nums text-card-foreground/90",
+          "mt-0.5 block text-sm font-semibold tabular-nums text-card-foreground/90",
           tone,
         )}
       >
@@ -314,12 +276,12 @@ function MobileMonthlyRow({
     <div className="border-b last:border-b-0">
       <button
         type="button"
-        className="flex w-full items-start gap-3 px-4 py-4 text-left transition-colors hover:bg-muted/18"
+        className="flex w-full cursor-pointer items-start gap-3 px-4 py-4 text-left transition-colors hover:bg-secondary/35"
         aria-expanded={isExpanded}
         aria-label={`Detalle semanal de ${item.month}`}
         onClick={onToggle}
       >
-        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md border bg-background/35 text-muted-foreground">
+        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-secondary text-muted-foreground">
           {isExpanded ? (
             <ChevronDown className="size-4" />
           ) : (
@@ -332,7 +294,7 @@ function MobileMonthlyRow({
               <span className="block truncate text-sm font-semibold text-card-foreground">
                 {item.month}
               </span>
-              <span className="mt-1 block text-xs text-muted-foreground">
+              <span className="mt-1 block text-xs tabular-nums text-muted-foreground">
                 Valor final {formatCurrency(item.finalValue)}
               </span>
             </span>
@@ -345,7 +307,7 @@ function MobileMonthlyRow({
               {formatPercent(item.returnPct, { sign: true })}
             </span>
           </span>
-          <span className="mt-3 grid grid-cols-2 gap-2">
+          <span className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5">
             <MobileMetric
               label="Inicial"
               value={formatCurrency(item.initialValue)}
@@ -461,23 +423,18 @@ export function MonthlySummaryTable({
     <Card>
       <CardHeader className="flex-col items-start gap-4 border-b p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="flex min-w-0 items-center gap-3">
-          <CalendarDays className="size-5 shrink-0 text-card-foreground" />
-          <div className="min-w-0">
-            <CardTitle className="text-base font-semibold uppercase">
-              Resumen mensual
-            </CardTitle>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Evolución detallada mes a mes
-            </p>
-          </div>
+          <CalendarDays className="size-5 shrink-0 text-muted-foreground" />
+          <CardTitle className="text-base font-semibold uppercase">
+            Resumen mensual
+          </CardTitle>
         </div>
         <div className="flex items-center gap-3">
-          <p className="hidden text-sm text-muted-foreground sm:block">
-            {monthlyData.length} meses en total
+          <p className="hidden text-sm tabular-nums text-muted-foreground sm:block">
+            {monthlyData.length} meses
           </p>
           <Button variant="outline" size="sm" onClick={exportCsv}>
             <Download data-icon="inline-start" />
-            Exportar
+            Exportar CSV
           </Button>
         </div>
       </CardHeader>
@@ -510,15 +467,15 @@ export function MonthlySummaryTable({
         <Table containerClassName="hidden max-h-[460px] md:block">
           <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur">
             <TableRow className="hover:bg-transparent">
-              <SortableMonthlyHead
+              <SortableTableHead
                 className="min-w-44"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="date"
               >
                 Mes
-              </SortableMonthlyHead>
-              <SortableMonthlyHead
+              </SortableTableHead>
+              <SortableTableHead
                 align="right"
                 className="min-w-40"
                 onSort={handleSort}
@@ -526,8 +483,8 @@ export function MonthlySummaryTable({
                 sortKey="initialValue"
               >
                 Valor inicial (€)
-              </SortableMonthlyHead>
-              <SortableMonthlyHead
+              </SortableTableHead>
+              <SortableTableHead
                 align="right"
                 className="min-w-36"
                 onSort={handleSort}
@@ -535,8 +492,8 @@ export function MonthlySummaryTable({
                 sortKey="contributions"
               >
                 Aportaciones (€)
-              </SortableMonthlyHead>
-              <SortableMonthlyHead
+              </SortableTableHead>
+              <SortableTableHead
                 align="right"
                 className="min-w-32"
                 onSort={handleSort}
@@ -544,8 +501,8 @@ export function MonthlySummaryTable({
                 sortKey="withdrawals"
               >
                 Retiradas (€)
-              </SortableMonthlyHead>
-              <SortableMonthlyHead
+              </SortableTableHead>
+              <SortableTableHead
                 align="right"
                 className="min-w-40"
                 onSort={handleSort}
@@ -553,8 +510,8 @@ export function MonthlySummaryTable({
                 sortKey="finalValue"
               >
                 Valor final (€)
-              </SortableMonthlyHead>
-              <SortableMonthlyHead
+              </SortableTableHead>
+              <SortableTableHead
                 align="right"
                 className="min-w-36"
                 onSort={handleSort}
@@ -562,8 +519,8 @@ export function MonthlySummaryTable({
                 sortKey="gain"
               >
                 Ganancia (€)
-              </SortableMonthlyHead>
-              <SortableMonthlyHead
+              </SortableTableHead>
+              <SortableTableHead
                 align="right"
                 className="min-w-36"
                 onSort={handleSort}
@@ -571,7 +528,7 @@ export function MonthlySummaryTable({
                 sortKey="returnPct"
               >
                 Rentabilidad (%)
-              </SortableMonthlyHead>
+              </SortableTableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -585,10 +542,45 @@ export function MonthlySummaryTable({
 
               return (
                 <Fragment key={item.date}>
-                  <TableRow>
+                  <TableRow
+                    tabIndex={0}
+                    data-state={isExpanded ? "selected" : undefined}
+                    className="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+                    onClick={(event) => {
+                      if (
+                        isInteractiveRowTarget(
+                          event.target,
+                          event.currentTarget,
+                        )
+                      ) {
+                        return;
+                      }
+
+                      setExpandedMonth((current) =>
+                        current === item.date ? null : item.date,
+                      );
+                    }}
+                    onKeyDown={(event) => {
+                      if (
+                        (event.key !== "Enter" && event.key !== " ") ||
+                        isInteractiveRowTarget(
+                          event.target,
+                          event.currentTarget,
+                        )
+                      ) {
+                        return;
+                      }
+
+                      event.preventDefault();
+                      setExpandedMonth((current) =>
+                        current === item.date ? null : item.date,
+                      );
+                    }}
+                  >
                     <TableCell className="font-medium text-card-foreground/90">
                       <div className="flex items-center gap-2">
                         <Button
+                          type="button"
                           variant="ghost"
                           size="icon"
                           className="size-7 rounded-sm"

@@ -5,6 +5,7 @@ import { useFormStatus } from "react-dom";
 
 import { changeAdminPassword } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 type PasswordChangeAction = (formData: FormData) => void | Promise<void>;
 
@@ -18,8 +19,6 @@ function PasswordSubmitButton() {
   );
 }
 
-const inputClassName =
-  "h-10 w-full rounded-md border bg-background/45 px-3 text-sm text-card-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/30";
 const fieldClassName = "flex flex-col gap-1.5";
 
 function getPasswordErrorMessage(error?: string) {
@@ -44,7 +43,7 @@ function getPasswordErrorMessage(error?: string) {
   }
 
   if (error === "update") {
-    return "No se pudo actualizar la contraseña. Inténtalo de nuevo.";
+    return "No se pudo actualizar la contraseña. Comprueba tu conexión e inténtalo de nuevo.";
   }
 
   return null;
@@ -56,7 +55,7 @@ export function PasswordChangeForm({
   passwordAction = changeAdminPassword,
   passwordError,
   passwordStatus,
-  summaryLabel = "Cambiar contrase¤a",
+  summaryLabel = "Cambiar contraseña",
 }: {
   forceChange?: boolean;
   next: string;
@@ -117,11 +116,10 @@ export function PasswordChangeForm({
           </p>
         ) : null}
         <label className={fieldClassName}>
-          <span className="text-xs font-semibold uppercase text-muted-foreground">
+          <span className="text-xs font-medium text-muted-foreground">
             Contraseña actual
           </span>
-          <input
-            className={inputClassName}
+          <Input
             name="current_password"
             type="password"
             autoComplete="current-password"
@@ -129,11 +127,10 @@ export function PasswordChangeForm({
           />
         </label>
         <label className={fieldClassName}>
-          <span className="text-xs font-semibold uppercase text-muted-foreground">
+          <span className="text-xs font-medium text-muted-foreground">
             Nueva contraseña
           </span>
-          <input
-            className={inputClassName}
+          <Input
             name="new_password"
             type="password"
             autoComplete="new-password"
@@ -142,11 +139,10 @@ export function PasswordChangeForm({
           />
         </label>
         <label className={fieldClassName}>
-          <span className="text-xs font-semibold uppercase text-muted-foreground">
+          <span className="text-xs font-medium text-muted-foreground">
             Confirmar nueva contraseña
           </span>
-          <input
-            className={inputClassName}
+          <Input
             name="confirm_password"
             type="password"
             autoComplete="new-password"

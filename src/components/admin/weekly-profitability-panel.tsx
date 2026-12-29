@@ -1,15 +1,12 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import {
-  ArrowDown,
-  ArrowUp,
   ArrowUpDown,
-  CalendarDays,
+  Check,
   ChevronDown,
   ChevronRight,
-  Clock3,
   Percent,
   Save,
 } from "lucide-react";
@@ -22,19 +19,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input, selectClassName } from "@/components/ui/input";
+import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
 import type { MockInvestor } from "@/lib/admin-mock-data";
 import {
   formatCurrency,
+  formatFullDate,
+  formatMonthName,
   formatPercent,
-  normalizeSpanishShortMonth,
   valueTone,
 } from "@/lib/formatters";
 import {
@@ -47,17 +46,6 @@ import {
   type WeeklyProfitabilityItem,
 } from "@/lib/weekly-profitability";
 
-const periodDateFormatter = new Intl.DateTimeFormat("es-ES", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-});
-
-const monthTitleFormatter = new Intl.DateTimeFormat("es-ES", {
-  month: "long",
-  year: "numeric",
-});
-
 const percentInputFormatter = new Intl.NumberFormat("es-ES", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 4,
@@ -66,8 +54,8 @@ const percentInputFormatter = new Intl.NumberFormat("es-ES", {
 
 const weeklyErrorCopy: Record<string, string> = {
   invalid:
-    "Revisa la semana y el porcentaje. El valor debe estar entre -100 % y 100 %.",
-  save: "No se pudo guardar la rentabilidad semanal. Pruebalo de nuevo.",
+    "Revisa la semana y el porcentaje. Introduce un número entre -100 % y 100 %.",
+  save: "No se pudo guardar la rentabilidad semanal. Comprueba tu conexión e inténtalo de nuevo.",
 };
 
 const weeklyStatusOptions: {
@@ -81,8 +69,8 @@ const weeklyStatusOptions: {
 
 const weeklyStatusClassName: Record<WeeklyProfitabilityItem["status"], string> =
   {
-    draft: "border-danger/35 bg-danger-soft text-danger",
-    closed: "border-positive/35 bg-positive-soft text-positive",
+    draft: "border-border bg-muted text-muted-foreground",
+    closed: "border-input bg-secondary/70 text-muted-foreground",
     pending: "border-warning/35 bg-warning-soft text-warning",
   };
 
@@ -91,22 +79,61 @@ const weeklyStatusOptionStyle: Record<
   { backgroundColor: string; color: string }
 > = {
   draft: {
-    backgroundColor: "var(--danger-soft)",
-    color: "var(--danger)",
+    backgroundColor: "var(--popover)",
+    color: "var(--muted-foreground)",
   },
   closed: {
-    backgroundColor: "var(--positive-soft)",
-    color: "var(--positive)",
+    backgroundColor: "var(--popover)",
+    color: "var(--foreground)",
   },
   pending: {
-    backgroundColor: "var(--warning-soft)",
+    backgroundColor: "var(--popover)",
     color: "var(--warning)",
   },
 };
 
-const fieldClassName =
-  "h-8 w-full rounded-md border bg-background/45 px-2.5 text-sm text-card-foreground outline-none transition-colors focus:border-primary/70 focus:ring-2 focus:ring-primary/20";
+function isInteractiveRowTarget(
+  target: EventTarget | null,
+  currentTarget: EventTarget | null,
+) {
+  return (
+    target instanceof Element &&
+    target !== currentTarget &&
+    Boolean(
+      target.closest(
+        'button, a, input, select, textarea, label, [role="button"]',
+      ),
+    )
+  );
+}
+
 const openMonthsStorageKey = "resumen-inversion:weekly-profitability:open-months";
+const lastSavedWeekStorageKey =
+  "resumen-inversion:weekly-profitability:last-saved-week";
+
+function recordSubmittedWeekId(weekId: string) {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  try {
+    window.sessionStorage.setItem(lastSavedWeekStorageKey, weekId);
+  } catch {
+    // Session storage is optional.
+  }
+}
+
+function readSubmittedWeekId() {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  try {
+    return window.sessionStorage.getItem(lastSavedWeekStorageKey);
+  } catch {
+    return null;
+  }
+}
 
 type PeriodSort = "desc" | "asc";
 type MonthlyOverviewSortKey =
@@ -151,16 +178,8 @@ const firstMonthlyOverviewSortDirection: Record<
   weeks: "desc",
 };
 
-function formatPeriodDate(date: string) {
-  const formatted = normalizeSpanishShortMonth(
-    periodDateFormatter.format(new Date(`${date}T12:00:00`)).replace(".", ""),
-  );
-
-  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
-}
-
 function formatPeriod(startDate: string, endDate: string) {
-  return `${formatPeriodDate(startDate)} - ${formatPeriodDate(endDate)}`;
+  return `${formatFullDate(startDate)} - ${formatFullDate(endDate)}`;
 }
 
 function formatReturnInput(value: number) {
@@ -168,12 +187,7 @@ function formatReturnInput(value: number) {
 }
 
 function formatMonthTitle(monthKey: string) {
-  const [year, month] = monthKey.split("-").map(Number);
-  const formatted = monthTitleFormatter.format(
-    new Date(year, month - 1, 1, 12),
-  );
-
-  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+  return formatMonthName(`${monthKey}-01`);
 }
 
 function formatSignedCurrency(value: number) {
@@ -245,57 +259,6 @@ function sortMonthlySummaries(
       ? primaryComparison
       : right.id.localeCompare(left.id);
   });
-}
-
-function SortableMonthlyHead({
-  align = "left",
-  children,
-  className,
-  onSort,
-  sortConfig,
-  sortKey,
-}: {
-  align?: "left" | "right";
-  children: ReactNode;
-  className?: string;
-  onSort: (sortKey: MonthlyOverviewSortKey) => void;
-  sortConfig: MonthlyOverviewSortConfig;
-  sortKey: MonthlyOverviewSortKey;
-}) {
-  const isActive = sortConfig.key === sortKey;
-  const ariaSort = isActive
-    ? sortConfig.direction === "asc"
-      ? "ascending"
-      : "descending"
-    : "none";
-  const SortIcon = !isActive
-    ? ArrowUpDown
-    : sortConfig.direction === "asc"
-      ? ArrowUp
-      : ArrowDown;
-
-  return (
-    <TableHead aria-sort={ariaSort} className={className}>
-      <button
-        className={cn(
-          "inline-flex w-full items-center gap-1.5 rounded-md py-1 text-xs font-medium uppercase text-muted-foreground transition-colors hover:text-card-foreground",
-          align === "right" ? "justify-end" : "justify-start",
-          isActive && "text-card-foreground",
-        )}
-        onClick={() => onSort(sortKey)}
-        title="Ordenar"
-        type="button"
-      >
-        <span>{children}</span>
-        <SortIcon
-          className={cn(
-            "size-3.5 shrink-0",
-            isActive ? "text-primary" : "text-muted-foreground/70",
-          )}
-        />
-      </button>
-    </TableHead>
-  );
 }
 
 function parseOpenMonthIds(openMonths?: string) {
@@ -540,9 +503,10 @@ function SaveWeeklyButton({ compact = false }: { compact?: boolean }) {
       disabled={pending}
       size="sm"
       type="submit"
+      variant="outline"
     >
       <Save className="size-3.5" data-icon="inline-start" />
-      {pending ? "Guardando" : "Guardar"}
+      {pending ? "Guardando..." : compact ? "Guardar %" : "Guardar semana"}
     </Button>
   );
 }
@@ -560,8 +524,8 @@ function WeeklyStatusSelect({
   return (
     <select
       className={cn(
-        fieldClassName,
-        "font-semibold uppercase",
+        selectClassName,
+        "h-8 px-2.5 font-medium",
         weeklyStatusClassName[selectedStatus],
         className ?? "w-32 text-xs",
       )}
@@ -575,7 +539,6 @@ function WeeklyStatusSelect({
     >
       {weeklyStatusOptions.map((option) => (
         <option
-          className={weeklyStatusClassName[option.value]}
           key={option.value}
           style={weeklyStatusOptionStyle[option.value]}
           value={option.value}
@@ -619,11 +582,8 @@ function WeeklyReturnInput({
         Rentabilidad de {week.weekLabel}
       </label>
       <div className="relative min-w-0">
-        <input
-          className={cn(
-            fieldClassName,
-            "py-1.5 pl-2.5 pr-7 text-right tabular-nums placeholder:text-muted-foreground/70",
-          )}
+        <Input
+          className="h-8 py-1.5 pl-2.5 pr-7 text-right tabular-nums placeholder:text-muted-foreground/70"
           defaultValue={week.isSaved ? formatReturnInput(week.returnPct) : ""}
           id={inputId}
           inputMode="decimal"
@@ -643,6 +603,7 @@ function WeeklyReturnForm({
   compact = false,
   formId,
   includeHiddenStatus = true,
+  isRecentlySaved = false,
   next,
   openMonthsValue,
   showStatus = false,
@@ -652,6 +613,7 @@ function WeeklyReturnForm({
   compact?: boolean;
   formId?: string;
   includeHiddenStatus?: boolean;
+  isRecentlySaved?: boolean;
   next: string;
   openMonthsValue: string;
   showStatus?: boolean;
@@ -663,6 +625,7 @@ function WeeklyReturnForm({
   return (
     <form
       action={saveWeeklyProfitability}
+      onSubmit={() => recordSubmittedWeekId(week.id)}
       className={cn(
         compact
           ? "grid grid-cols-[minmax(0,7rem)_auto] items-center justify-end gap-2"
@@ -678,7 +641,7 @@ function WeeklyReturnForm({
       <WeeklyReturnInput inputId={inputId} week={week} />
       {showStatus ? (
         <label className="grid gap-1.5">
-          <span className="text-xs font-semibold uppercase text-muted-foreground">
+          <span className="text-xs font-medium text-muted-foreground">
             Estado
           </span>
           <WeeklyStatusSelect className="w-full text-sm" status={week.status} />
@@ -686,17 +649,31 @@ function WeeklyReturnForm({
       ) : includeHiddenStatus ? (
         <input name="status" type="hidden" value={week.status} />
       ) : null}
-      <SaveWeeklyButton compact={compact} />
+      <div className="flex items-center justify-between gap-2">
+        <SaveWeeklyButton compact={compact} />
+        {isRecentlySaved ? (
+          <span
+            aria-live="polite"
+            className="inline-flex items-center gap-1 text-xs font-medium text-positive"
+            role="status"
+          >
+            <Check className="size-3.5" />
+            Guardada
+          </span>
+        ) : null}
+      </div>
     </form>
   );
 }
 
 function DesktopWeeklyReturnForm({
+  isRecentlySaved = false,
   next,
   openMonthsValue,
   summaryId,
   week,
 }: {
+  isRecentlySaved?: boolean;
   next: string;
   openMonthsValue: string;
   summaryId: string;
@@ -707,14 +684,27 @@ function DesktopWeeklyReturnForm({
   return (
     <form
       action={saveWeeklyProfitability}
-      className="grid grid-cols-[minmax(8rem,0.75fr)_minmax(15rem,1fr)_minmax(14rem,auto)_minmax(9rem,auto)] items-center gap-4 border-b px-4 py-3 last:border-b-0"
+      onSubmit={() => recordSubmittedWeekId(week.id)}
+      className="grid grid-cols-[minmax(8rem,0.75fr)_minmax(15rem,1fr)_minmax(16rem,auto)_minmax(9rem,auto)] items-center gap-4 border-b border-border/60 px-5 py-3 transition-colors last:border-b-0 hover:bg-secondary/35"
     >
       <WeeklyFormHiddenFields
         next={next}
         openMonthsValue={openMonthsValue}
         week={week}
       />
-      <div className="font-medium text-card-foreground">{week.weekLabel}</div>
+      <div className="flex items-center gap-2 font-medium text-card-foreground">
+        <span>{week.weekLabel}</span>
+        {isRecentlySaved ? (
+          <span
+            aria-live="polite"
+            className="inline-flex items-center gap-1 text-xs font-medium text-positive"
+            role="status"
+          >
+            <Check className="size-3.5" />
+            Guardada
+          </span>
+        ) : null}
+      </div>
       <div className="tabular-nums text-card-foreground/82">
         {formatPeriod(week.startDate, week.endDate)}
       </div>
@@ -732,10 +722,18 @@ function WeekStatusBadge({ status }: { status: WeeklyProfitabilityItem["status"]
     weeklyStatusOptions.find((option) => option.value === status)?.label ??
     status;
 
+  if (status === "closed") {
+    return (
+      <span className="text-xs font-medium text-muted-foreground">
+        {label}
+      </span>
+    );
+  }
+
   return (
     <span
       className={cn(
-        "inline-flex h-7 items-center rounded-md border px-3 text-xs font-semibold uppercase",
+        "inline-flex items-center rounded-sm border px-2 py-0.5 text-xs font-medium",
         weeklyStatusClassName[status],
       )}
     >
@@ -745,28 +743,31 @@ function WeekStatusBadge({ status }: { status: WeeklyProfitabilityItem["status"]
 }
 
 function MobileWeekEditor({
+  isRecentlySaved = false,
   next,
   openMonthsValue,
   week,
 }: {
+  isRecentlySaved?: boolean;
   next: string;
   openMonthsValue: string;
   week: WeeklyProfitabilityItem;
 }) {
   return (
-    <div className="border-t px-4 py-4">
+    <div className="border-t border-border/60 px-4 py-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-card-foreground">
             {week.weekLabel}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-xs tabular-nums text-muted-foreground">
             {formatPeriod(week.startDate, week.endDate)}
           </p>
         </div>
         <WeekStatusBadge status={week.status} />
       </div>
       <WeeklyReturnForm
+        isRecentlySaved={isRecentlySaved}
         next={next}
         openMonthsValue={openMonthsValue}
         scope="mobile"
@@ -780,37 +781,39 @@ function MobileWeekEditor({
 function MonthChildWeeks({
   next,
   openMonthsValue,
+  savedWeekId,
   summary,
 }: {
   next: string;
   openMonthsValue: string;
+  savedWeekId: string | null;
   summary: MonthlyProfitabilitySummary;
 }) {
   return (
-    <div className="border-t bg-muted/14">
-      <div className="hidden px-5 py-4 md:block">
-        <div className="rounded-md border bg-background/22">
-          <div className="grid grid-cols-[minmax(8rem,0.75fr)_minmax(15rem,1fr)_minmax(14rem,auto)_minmax(9rem,auto)] gap-4 border-b px-4 py-2 text-xs font-semibold uppercase text-muted-foreground">
-            <span>Semana</span>
-            <span>Periodo</span>
-            <span className="text-right">Rentabilidad</span>
-            <span>Estado</span>
-          </div>
-          {summary.weeks.map((week) => (
-            <DesktopWeeklyReturnForm
-              key={week.id}
-              next={next}
-              openMonthsValue={openMonthsValue}
-              summaryId={summary.id}
-              week={week}
-            />
-          ))}
+    <div className="border-t bg-muted/35">
+      <div className="hidden md:block">
+        <div className="grid grid-cols-[minmax(8rem,0.75fr)_minmax(15rem,1fr)_minmax(16rem,auto)_minmax(9rem,auto)] gap-4 border-b border-border/70 px-5 py-2.5 text-xs font-medium uppercase text-muted-foreground">
+          <span>Semana</span>
+          <span>Periodo</span>
+          <span className="text-right">Rentabilidad</span>
+          <span>Estado</span>
         </div>
+        {summary.weeks.map((week) => (
+          <DesktopWeeklyReturnForm
+            isRecentlySaved={savedWeekId === week.id}
+            key={week.id}
+            next={next}
+            openMonthsValue={openMonthsValue}
+            summaryId={summary.id}
+            week={week}
+          />
+        ))}
       </div>
 
       <div className="md:hidden">
         {summary.weeks.map((week) => (
           <MobileWeekEditor
+            isRecentlySaved={savedWeekId === week.id}
             key={week.id}
             next={next}
             openMonthsValue={openMonthsValue}
@@ -827,12 +830,14 @@ function MobileMonthRow({
   next,
   openMonthsValue,
   onToggle,
+  savedWeekId,
   summary,
 }: {
   isExpanded: boolean;
   next: string;
   openMonthsValue: string;
   onToggle: () => void;
+  savedWeekId: string | null;
   summary: MonthlyProfitabilitySummary;
 }) {
   return (
@@ -840,11 +845,11 @@ function MobileMonthRow({
       <button
         aria-expanded={isExpanded}
         aria-label={`Semanas de ${summary.monthLabel}`}
-        className="flex w-full items-start gap-3 px-4 py-4 text-left transition-colors hover:bg-muted/18"
+        className="flex w-full cursor-pointer items-start gap-3 px-4 py-4 text-left transition-colors hover:bg-secondary/35"
         onClick={onToggle}
         type="button"
       >
-        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md border bg-background/35 text-muted-foreground">
+        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-secondary text-muted-foreground">
           {isExpanded ? (
             <ChevronDown className="size-4" />
           ) : (
@@ -857,7 +862,7 @@ function MobileMonthRow({
               <span className="block truncate text-sm font-semibold text-card-foreground">
                 {summary.monthLabel}
               </span>
-              <span className="mt-1 block text-xs text-muted-foreground">
+              <span className="mt-1 block text-xs tabular-nums text-muted-foreground">
                 {summary.savedWeeksCount} de {summary.totalWeeksCount} semanas
                 guardadas
               </span>
@@ -872,43 +877,41 @@ function MobileMonthRow({
               {formatPercent(summary.returnPct, { sign: true })}
             </span>
           </span>
-          <span className="mt-3 grid grid-cols-2 gap-2">
-            <span className="rounded-md border bg-background/28 px-3 py-2">
-              <span className="block text-[0.68rem] font-medium uppercase text-muted-foreground">
+          <span className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5">
+            <span>
+              <span className="block text-xs text-muted-foreground">
                 Inicial
               </span>
-              <span className="mt-1 block text-sm font-semibold tabular-nums text-card-foreground/90">
+              <span className="mt-0.5 block text-sm font-semibold tabular-nums text-card-foreground/90">
                 {formatCurrency(summary.initialValue)}
               </span>
             </span>
-            <span className="rounded-md border bg-background/28 px-3 py-2">
-              <span className="block text-[0.68rem] font-medium uppercase text-muted-foreground">
+            <span>
+              <span className="block text-xs text-muted-foreground">
                 Movimientos
               </span>
               <span
                 className={cn(
-                  "mt-1 block text-sm font-semibold tabular-nums",
+                  "mt-0.5 block text-sm font-semibold tabular-nums",
                   valueTone(summary.movementTotal),
                 )}
               >
                 {formatSignedCurrency(summary.movementTotal)}
               </span>
             </span>
-            <span className="rounded-md border bg-background/28 px-3 py-2">
-              <span className="block text-[0.68rem] font-medium uppercase text-muted-foreground">
-                Final
-              </span>
-              <span className="mt-1 block text-sm font-semibold tabular-nums text-card-foreground/90">
+            <span>
+              <span className="block text-xs text-muted-foreground">Final</span>
+              <span className="mt-0.5 block text-sm font-semibold tabular-nums text-card-foreground/90">
                 {formatCurrency(summary.finalValue)}
               </span>
             </span>
-            <span className="rounded-md border bg-background/28 px-3 py-2">
-              <span className="block text-[0.68rem] font-medium uppercase text-muted-foreground">
+            <span>
+              <span className="block text-xs text-muted-foreground">
                 Resultado
               </span>
               <span
                 className={cn(
-                  "mt-1 block text-sm font-semibold tabular-nums",
+                  "mt-0.5 block text-sm font-semibold tabular-nums",
                   valueTone(summary.result),
                 )}
               >
@@ -922,6 +925,7 @@ function MobileMonthRow({
         <MonthChildWeeks
           next={next}
           openMonthsValue={openMonthsValue}
+          savedWeekId={savedWeekId}
           summary={summary}
         />
       ) : null}
@@ -952,6 +956,24 @@ export function WeeklyProfitabilityPanel({
   const [expandedMonthIds, setExpandedMonthIds] = useState<string[]>(
     () => parseOpenMonthIds(openMonths) ?? readSavedOpenMonthIds() ?? [],
   );
+  const [savedWeekId] = useState<string | null>(() =>
+    weeklyStatus === "saved" ? readSubmittedWeekId() : null,
+  );
+  const hasSavedFeedback = weeklyStatus === "saved";
+
+  useEffect(() => {
+    if (weeklyStatus !== "saved") {
+      return;
+    }
+
+    const url = new URL(window.location.href);
+    url.searchParams.delete("weekly_status");
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`,
+    );
+  }, [weeklyStatus]);
   const periodSort =
     monthlySortConfig.key === "month" ? monthlySortConfig.direction : "desc";
   const currentWeek =
@@ -1015,93 +1037,80 @@ export function WeeklyProfitabilityPanel({
   return (
     <Card className="overflow-hidden">
       <CardHeader className="border-b p-4 sm:p-5">
-        <div className="grid gap-4 xl:grid-cols-[minmax(280px,1fr)_minmax(620px,auto)] xl:items-center">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-3">
-            <Percent className="size-5 shrink-0 text-card-foreground" />
-            <div className="min-w-0">
-              <CardTitle className="text-base font-semibold uppercase">
-                Rentabilidad semanal
-              </CardTitle>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Porcentaje general que usara el calculo semanal de rentabilidad
-              </p>
-            </div>
+            <Percent className="size-5 shrink-0 text-muted-foreground" />
+            <CardTitle className="text-base font-semibold uppercase">
+              Rentabilidad semanal
+            </CardTitle>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-md border bg-background/22 px-4 py-3">
-              <div className="flex items-start gap-3">
-                <CalendarDays className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold uppercase text-card-foreground">
-                    Semana actual
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {currentWeek
-                      ? formatPeriod(currentWeek.startDate, currentWeek.endDate)
-                      : "Sin semana activa"}
-                  </p>
-                  <p
-                    className={cn(
-                      "mt-3 text-2xl font-semibold tabular-nums tracking-normal",
-                      currentWeek?.isSaved
-                        ? valueTone(currentWeek.returnPct)
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {currentWeek?.isSaved
-                      ? formatPercent(currentWeek.returnPct, { sign: true })
-                      : "-"}
-                  </p>
-                </div>
-              </div>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
+            <div className="flex items-baseline gap-2.5">
+              <span className="text-xs text-muted-foreground">
+                Semana actual
+              </span>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {currentWeek
+                  ? formatPeriod(currentWeek.startDate, currentWeek.endDate)
+                  : "Sin semana activa"}
+              </span>
+              <span
+                className={cn(
+                  "text-base font-semibold tabular-nums",
+                  currentWeek?.isSaved
+                    ? valueTone(currentWeek.returnPct)
+                    : "text-muted-foreground",
+                )}
+              >
+                {currentWeek?.isSaved
+                  ? formatPercent(currentWeek.returnPct, { sign: true })
+                  : "-"}
+              </span>
             </div>
 
-            <div className="rounded-md border bg-background/22 px-4 py-3">
-              <div className="flex items-start gap-3">
-                <Clock3 className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold uppercase text-card-foreground">
-                    Proxima entrada
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {nextWeek
-                      ? formatPeriod(nextWeek.startDate, nextWeek.endDate)
-                      : "Calendario al dia"}
-                  </p>
-                  <p className="mt-3 text-sm font-semibold text-card-foreground">
-                    {closedWeeks.length} semanas cerradas
-                  </p>
-                </div>
-              </div>
+            <div className="flex items-baseline gap-2.5 sm:border-l sm:border-border sm:pl-6">
+              <span className="text-xs text-muted-foreground">
+                Próxima entrada
+              </span>
+              <span className="text-xs tabular-nums text-card-foreground">
+                {nextWeek
+                  ? formatPeriod(nextWeek.startDate, nextWeek.endDate)
+                  : "Calendario al día"}
+              </span>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {closedWeeks.length} cerradas
+              </span>
             </div>
           </div>
         </div>
       </CardHeader>
 
       <CardContent className="p-0">
-        {weeklyStatus === "saved" ? (
-          <div className="border-b bg-positive-soft px-5 py-3 text-sm font-medium text-positive">
-            Rentabilidad semanal guardada.
-          </div>
-        ) : null}
         {weeklyErrorMessage ? (
           <div className="border-b bg-danger-soft px-5 py-3 text-sm font-medium text-danger">
             {weeklyErrorMessage}
           </div>
         ) : null}
 
-        <div className="flex flex-col gap-3 border-b px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
+        <div className="flex flex-col gap-3 border-b px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex flex-wrap items-center gap-3">
             <p className="text-sm font-semibold uppercase text-card-foreground">
               Resumen mensual
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Capital real con movimientos por fecha y rentabilidad mensual del producto
-            </p>
+            {hasSavedFeedback && !savedWeekId ? (
+              <span
+                aria-live="polite"
+                className="inline-flex items-center gap-1 text-xs font-medium text-positive"
+                role="status"
+              >
+                <Check className="size-3.5" />
+                Semana guardada
+              </span>
+            ) : null}
           </div>
           <Button
-            className="justify-center"
+            className="justify-center md:hidden"
             onClick={() => handleMonthlySort("month")}
             size="sm"
             type="button"
@@ -1117,7 +1126,7 @@ export function WeeklyProfitabilityPanel({
 
         {monthlyOverview.length === 0 ? (
           <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-            No hay semanas generadas todavia.
+            No hay semanas generadas todavía.
           </div>
         ) : null}
 
@@ -1129,6 +1138,7 @@ export function WeeklyProfitabilityPanel({
               next={next}
               openMonthsValue={openMonthsValue}
               onToggle={() => toggleMonth(summary.id)}
+              savedWeekId={savedWeekId}
               summary={summary}
             />
           ))}
@@ -1137,15 +1147,15 @@ export function WeeklyProfitabilityPanel({
         <Table containerClassName="hidden md:block">
           <TableHeader className="bg-card/95">
             <TableRow className="hover:bg-transparent">
-              <SortableMonthlyHead
+              <SortableTableHead
                 className="min-w-56"
                 onSort={handleMonthlySort}
                 sortConfig={monthlySortConfig}
                 sortKey="month"
               >
                 Mes
-              </SortableMonthlyHead>
-              <SortableMonthlyHead
+              </SortableTableHead>
+              <SortableTableHead
                 align="right"
                 className="min-w-36"
                 onSort={handleMonthlySort}
@@ -1153,8 +1163,8 @@ export function WeeklyProfitabilityPanel({
                 sortKey="initialValue"
               >
                 Capital inicial
-              </SortableMonthlyHead>
-              <SortableMonthlyHead
+              </SortableTableHead>
+              <SortableTableHead
                 align="right"
                 className="min-w-36"
                 onSort={handleMonthlySort}
@@ -1162,8 +1172,8 @@ export function WeeklyProfitabilityPanel({
                 sortKey="movementTotal"
               >
                 Movimientos
-              </SortableMonthlyHead>
-              <SortableMonthlyHead
+              </SortableTableHead>
+              <SortableTableHead
                 align="right"
                 className="min-w-36"
                 onSort={handleMonthlySort}
@@ -1171,17 +1181,17 @@ export function WeeklyProfitabilityPanel({
                 sortKey="finalValue"
               >
                 Capital final
-              </SortableMonthlyHead>
-              <SortableMonthlyHead
+              </SortableTableHead>
+              <SortableTableHead
                 align="right"
                 className="min-w-32"
                 onSort={handleMonthlySort}
                 sortConfig={monthlySortConfig}
                 sortKey="result"
               >
-                Beneficio / perdida
-              </SortableMonthlyHead>
-              <SortableMonthlyHead
+                Beneficio / pérdida
+              </SortableTableHead>
+              <SortableTableHead
                 align="right"
                 className="min-w-32"
                 onSort={handleMonthlySort}
@@ -1189,8 +1199,8 @@ export function WeeklyProfitabilityPanel({
                 sortKey="returnPct"
               >
                 Rentabilidad
-              </SortableMonthlyHead>
-              <SortableMonthlyHead
+              </SortableTableHead>
+              <SortableTableHead
                 align="right"
                 className="min-w-44"
                 onSort={handleMonthlySort}
@@ -1198,7 +1208,7 @@ export function WeeklyProfitabilityPanel({
                 sortKey="weeks"
               >
                 Semanas
-              </SortableMonthlyHead>
+              </SortableTableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -1207,7 +1217,37 @@ export function WeeklyProfitabilityPanel({
 
               return (
                 <Fragment key={summary.id}>
-                  <TableRow>
+                  <TableRow
+                    tabIndex={0}
+                    data-state={isExpanded ? "selected" : undefined}
+                    className="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+                    onClick={(event) => {
+                      if (
+                        isInteractiveRowTarget(
+                          event.target,
+                          event.currentTarget,
+                        )
+                      ) {
+                        return;
+                      }
+
+                      toggleMonth(summary.id);
+                    }}
+                    onKeyDown={(event) => {
+                      if (
+                        (event.key !== "Enter" && event.key !== " ") ||
+                        isInteractiveRowTarget(
+                          event.target,
+                          event.currentTarget,
+                        )
+                      ) {
+                        return;
+                      }
+
+                      event.preventDefault();
+                      toggleMonth(summary.id);
+                    }}
+                  >
                     <TableCell className="font-medium text-card-foreground/90">
                       <div className="flex items-center gap-2">
                         <Button
@@ -1259,7 +1299,7 @@ export function WeeklyProfitabilityPanel({
                     >
                       {formatPercent(summary.returnPct, { sign: true })}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right tabular-nums">
                       <span className="font-medium text-card-foreground">
                         {summary.savedWeeksCount}/{summary.totalWeeksCount}
                       </span>
@@ -1274,6 +1314,7 @@ export function WeeklyProfitabilityPanel({
                         <MonthChildWeeks
                           next={next}
                           openMonthsValue={openMonthsValue}
+                          savedWeekId={savedWeekId}
                           summary={summary}
                         />
                       </TableCell>

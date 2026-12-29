@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 
 import { AdminDashboard } from "@/components/admin/admin-dashboard";
 import type { InvestorStatus, MockInvestor } from "@/lib/admin-mock-data";
-import { formatMonthName } from "@/lib/formatters";
+import { formatFullDate, formatMonthName } from "@/lib/formatters";
 import type { InvestorAccessCredentials } from "@/lib/investor-access";
 import {
   getInvestorAdjustedWeeklyReturnPct,
@@ -102,11 +102,7 @@ function toInvestorStatus(value: string): InvestorStatus {
 }
 
 function formatTimelineDate(date: string) {
-  return new Intl.DateTimeFormat("es-ES", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).format(new Date(`${date}T12:00:00`));
+  return formatFullDate(date);
 }
 
 function getMovementLabel(type: DatabaseMovementRow["movement_type"]) {

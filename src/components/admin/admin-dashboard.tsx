@@ -1,23 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import Link from "next/link";
 import {
   BarChart3,
-  ChevronDown,
   Coins,
   Database,
-  LogOut,
   TrendingUp,
   UsersRound,
 } from "lucide-react";
 
 import { InvestorDetailPreview } from "@/components/admin/investor-detail-preview";
 import { InvestorTable } from "@/components/admin/investor-table";
-import { PasswordChangeForm } from "@/components/admin/password-change-form";
 import { WeeklyProfitabilityPanel } from "@/components/admin/weekly-profitability-panel";
+import { AccountMenu } from "@/components/dashboard/account-menu";
 import { KpiCard } from "@/components/dashboard/kpi-card";
-import { Button } from "@/components/ui/button";
+import { OilDropIcon } from "@/components/landing/oil-drop-icon";
 import {
   getAdminOverview,
   type MockInvestor,
@@ -88,9 +86,6 @@ export function AdminDashboard({
   const selectedInvestorId = selectedInvestor?.id ?? "";
   const traderEmail = userEmail ?? "Usuario autenticado";
   const traderInitial = traderEmail.trim().charAt(0).toUpperCase() || "T";
-  const [showLoginToast, setShowLoginToast] = useState(
-    loginStatus === "success",
-  );
   const currentAdminPath =
     activeTab === "rentabilidad"
       ? "/admin?tab=rentabilidad"
@@ -103,23 +98,13 @@ export function AdminDashboard({
       return;
     }
 
-    const hideTimer = window.setTimeout(() => {
-      setShowLoginToast(false);
-    }, 3000);
-    const cleanupTimer = window.setTimeout(() => {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("login_status");
-      window.history.replaceState(
-        window.history.state,
-        "",
-        `${url.pathname}${url.search}${url.hash}`,
-      );
-    }, 3200);
-
-    return () => {
-      window.clearTimeout(hideTimer);
-      window.clearTimeout(cleanupTimer);
-    };
+    const url = new URL(window.location.href);
+    url.searchParams.delete("login_status");
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`,
+    );
   }, [loginStatus]);
 
   const kpis = [
@@ -176,90 +161,42 @@ export function AdminDashboard({
   ] as const;
 
   return (
-    <main className="dashboard-grid min-h-screen px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+    <main className="min-h-screen bg-background px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
       <div className="mx-auto flex max-w-[1780px] flex-col gap-4 sm:gap-5">
         <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold leading-tight tracking-normal text-foreground sm:text-4xl">
-              Panel trader
-            </h1>
-            <p className="mt-2 text-sm text-card-foreground/84 sm:text-lg">
-              Gestión de inversores y rentabilidad semanal
-            </p>
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-md border border-border bg-card text-foreground"
+            >
+              <OilDropIcon className="size-5" />
+            </span>
+            <div>
+              <h1 className="text-2xl font-semibold leading-tight tracking-normal text-foreground sm:text-3xl">
+                Panel trader
+              </h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Gestión de inversores y rentabilidad semanal
+              </p>
+            </div>
           </div>
           <div className="relative w-full sm:w-auto lg:shrink-0">
-            <details
-              className="group/account"
-              open={passwordError || passwordStatus ? true : undefined}
-            >
-              <summary
-                aria-label="Abrir menú de cuenta"
-                className="flex min-h-12 w-full cursor-pointer list-none items-center gap-3 rounded-full border bg-background/35 px-2 py-2 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:bg-secondary/70 sm:w-[320px] [&::-webkit-details-marker]:hidden"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-bold text-primary ring-1 ring-primary/25">
-                  {traderInitial}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs font-medium text-muted-foreground">
-                    Sesión trader
-                  </span>
-                  <span className="block truncate text-sm font-semibold text-card-foreground">
-                    {traderEmail}
-                  </span>
-                </span>
-                <ChevronDown
-                  className="size-4 shrink-0 text-muted-foreground transition-transform group-open/account:rotate-180"
-                  strokeWidth={1.9}
-                />
-              </summary>
-
-              <div className="glass-panel absolute left-0 right-0 z-20 mt-2 overflow-hidden rounded-lg border p-2 shadow-[0_24px_70px_rgba(0,0,0,0.42)] sm:left-auto sm:w-[360px]">
-                <div className="rounded-md bg-secondary/45 px-5 py-5 text-center">
-                  <span className="mx-auto grid size-14 place-items-center rounded-full bg-primary/15 text-lg font-bold text-primary ring-1 ring-primary/25">
-                    {traderInitial}
-                  </span>
-                  <p className="mt-3 text-sm font-semibold text-card-foreground">
-                    Cuenta trader
-                  </p>
-                  <p className="mt-1 truncate text-sm text-muted-foreground">
-                    {traderEmail}
-                  </p>
-                </div>
-
-                <div className="mt-2 flex flex-col gap-1">
-                  <PasswordChangeForm
-                    next={currentAdminPath}
-                    passwordError={passwordError}
-                    passwordStatus={passwordStatus}
-                  />
-                  <form action="/auth/signout" method="post">
-                    <Button
-                      className="h-11 w-full justify-start rounded-md px-3 text-sm"
-                      variant="ghost"
-                      type="submit"
-                    >
-                      <LogOut data-icon="inline-start" strokeWidth={1.9} />
-                      Salir
-                    </Button>
-                  </form>
-                </div>
-              </div>
-            </details>
-            {showLoginToast ? (
-              <div
-                aria-live="polite"
-                className="pointer-events-none absolute right-0 top-full z-30 mt-2 w-full rounded-md border border-positive/30 bg-positive-soft px-4 py-2 text-sm font-semibold text-positive shadow-[0_16px_40px_rgba(0,0,0,0.28)] sm:w-[320px]"
-                role="status"
-              >
-                Sesión iniciada correctamente.
-              </div>
-            ) : null}
+            <AccountMenu
+              defaultOpen={Boolean(passwordError || passwordStatus)}
+              email={traderEmail}
+              initials={traderInitial}
+              next={currentAdminPath}
+              panelLabel="Cuenta trader"
+              passwordError={passwordError}
+              passwordStatus={passwordStatus}
+              roleLabel="Sesión trader"
+            />
           </div>
         </header>
 
         <nav aria-label="Secciones del panel trader">
-          <div className="no-scrollbar overflow-x-auto">
-            <div className="inline-flex min-w-full gap-2 rounded-lg border bg-background/30 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:min-w-0">
+          <div className="overflow-x-auto">
+            <div className="inline-flex min-w-full flex-wrap gap-2 rounded-lg border border-border bg-card p-1 sm:min-w-0 sm:flex-nowrap">
               {tabs.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.value;
@@ -272,8 +209,8 @@ export function AdminDashboard({
                     className={cn(
                       "inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition-colors sm:flex-none",
                       isActive
-                        ? "bg-primary text-primary-foreground shadow-[0_0_24px_rgba(34,197,94,0.2)]"
-                        : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:bg-secondary hover:text-foreground",
                     )}
                   >
                     <Icon className="size-4" strokeWidth={1.9} />

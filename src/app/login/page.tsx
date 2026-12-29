@@ -3,14 +3,15 @@ import { redirect } from "next/navigation";
 import { LockKeyhole, Mail } from "lucide-react";
 
 import { login } from "@/app/login/actions";
+import { OilDropIcon } from "@/components/landing/oil-drop-icon";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -24,9 +25,6 @@ type LoginPageProps = {
     next?: string;
   }>;
 };
-
-const inputClassName =
-  "h-11 w-full rounded-md border bg-background/45 px-3 text-sm text-card-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/30";
 
 function getErrorMessage(error?: string) {
   if (error === "missing") {
@@ -63,72 +61,92 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const next = params?.next?.startsWith("/") ? params.next : "/admin";
 
   return (
-    <main className="dashboard-grid flex min-h-screen items-center justify-center px-4 py-8">
-      <Card className="w-full max-w-md overflow-hidden">
-        <CardHeader className="border-b p-5">
-          <div className="flex items-center gap-3">
-            <div className="grid size-11 shrink-0 place-items-center rounded-full border bg-positive-soft text-positive">
-              <LockKeyhole className="size-5" strokeWidth={1.9} />
-            </div>
-            <div>
-              <CardTitle className="text-base font-semibold uppercase">
-                Acceso trader
-              </CardTitle>
-              <CardDescription className="mt-1">
-                Panel privado de gestión semanal
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="p-5">
-          {errorMessage ? (
-            <div className="mb-4 rounded-md border border-danger/35 bg-danger-soft px-3 py-2 text-sm text-danger">
-              {errorMessage}
-            </div>
-          ) : null}
+    <main className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-8 text-foreground sm:px-6 sm:py-12">
+      <div className="flex w-full max-w-md flex-col gap-4">
+        <header className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="grid size-10 shrink-0 place-items-center rounded-full border border-border bg-card text-foreground"
+          >
+            <OilDropIcon className="size-5" />
+          </span>
+          <span className="text-base font-semibold text-foreground">
+            Oro Negro
+          </span>
+        </header>
 
-          <form action={login} className="flex flex-col gap-4">
-            <input type="hidden" name="next" value={next} />
-            <label className="flex flex-col gap-2">
-              <span className="text-xs font-semibold uppercase text-muted-foreground">
-                Email
-              </span>
-              <span className="relative">
-                <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  className={`${inputClassName} pl-10`}
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="trader@email.com"
-                  required
-                />
-              </span>
-            </label>
-            <label className="flex flex-col gap-2">
-              <span className="text-xs font-semibold uppercase text-muted-foreground">
-                Contraseña
-              </span>
-              <input
-                className={inputClassName}
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            <a
-              className="-mt-1 self-end text-sm text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground"
-              href="/recuperar-contrasena?role=trader"
-            >
-              ¿Olvidaste tu contraseña?
-            </a>
-            <Button type="submit" className="mt-1">
-              Entrar al panel
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+        <Card className="rounded-2xl">
+          <CardHeader className="px-6 pb-1 pt-6">
+            <CardTitle className="text-2xl font-semibold text-foreground">
+              <h1>Acceso trader</h1>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-6 pb-6 pt-4">
+            {errorMessage ? (
+              <div
+                className="mb-4 rounded-2xl border border-danger/35 bg-danger-soft px-4 py-3 text-sm font-medium text-danger"
+                role="alert"
+              >
+                {errorMessage}
+              </div>
+            ) : null}
+
+            <form action={login} className="flex flex-col gap-4">
+              <input type="hidden" name="next" value={next} />
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Email
+                </span>
+                <span className="relative">
+                  <Mail
+                    className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                    strokeWidth={1.9}
+                  />
+                  <Input
+                    className="h-11 rounded-full pl-11 pr-4"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="trader@email.com"
+                    required
+                  />
+                </span>
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Contraseña
+                </span>
+                <span className="relative">
+                  <LockKeyhole
+                    className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                    strokeWidth={1.9}
+                  />
+                  <Input
+                    className="h-11 rounded-full pl-11 pr-4"
+                    name="password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                  />
+                </span>
+              </label>
+              <a
+                className="-mt-1 self-end text-sm text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground"
+                href="/recuperar-contrasena?role=trader"
+              >
+                ¿Olvidaste tu contraseña?
+              </a>
+              <Button
+                type="submit"
+                size="lg"
+                className="mt-1 h-11 w-full rounded-full"
+              >
+                Entrar al panel
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
     </main>
   );
 }

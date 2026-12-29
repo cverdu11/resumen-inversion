@@ -27,23 +27,14 @@ import { cn } from "@/lib/utils";
 
 type InsightTone = "neutral" | "positive" | "negative";
 
-const toneStyles: Record<
-  InsightTone,
-  { iconWrap: string; icon: string; value: string }
-> = {
+const toneStyles: Record<InsightTone, { value: string }> = {
   neutral: {
-    iconWrap: "bg-muted/70 ring-border",
-    icon: "text-muted-foreground",
     value: "text-foreground",
   },
   positive: {
-    iconWrap: "bg-positive-soft ring-positive/20",
-    icon: "text-positive",
     value: "text-positive",
   },
   negative: {
-    iconWrap: "bg-danger-soft ring-danger/20",
-    icon: "text-danger",
     value: "text-danger",
   },
 };
@@ -119,7 +110,7 @@ export function InsightsPanel({
     },
     {
       icon: TrendingDown,
-      title: "Maxima caida",
+      title: "Máxima caída",
       detail: maxDrawdownPeriod,
       value: formatPercent(investmentSummary.maxDrawdownPct, { sign: true }),
       tone: getInsightTone(investmentSummary.maxDrawdownPct),
@@ -135,7 +126,7 @@ export function InsightsPanel({
     },
     {
       icon: Clock3,
-      title: "Rentabilidad ultimos 12 meses",
+      title: "Rentabilidad últimos 12 meses",
       detail: getLatestTwelveLabel(
         monthlyData,
         investmentSummary.currentMonth.month,
@@ -152,7 +143,7 @@ export function InsightsPanel({
       <CardHeader className="flex-row items-center gap-3 border-b p-5">
         <Flame className="size-5 text-muted-foreground" strokeWidth={1.9} />
         <CardTitle className="text-base font-semibold uppercase">
-          Insights principales
+          Indicadores clave
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-1 p-0">
@@ -166,25 +157,20 @@ export function InsightsPanel({
                 key={insight.title}
                 className="grid flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 border-b px-5 py-4 last:border-b-0"
               >
-                <div
-                  className={cn(
-                    "grid size-11 place-items-center rounded-full ring-1",
-                    styles.iconWrap,
-                  )}
-                >
-                  <Icon className={cn("size-5", styles.icon)} strokeWidth={2} />
+                <div className="grid size-10 place-items-center rounded-md border border-border bg-secondary">
+                  <Icon className="size-4 text-muted-foreground" strokeWidth={1.9} />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm text-card-foreground/88">
                     {insight.title}
                   </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
+                  <p className="mt-1 text-xs tabular-nums text-muted-foreground sm:text-sm">
                     {insight.detail}
                   </p>
                 </div>
                 <div
                   className={cn(
-                    "text-right text-lg font-semibold tracking-normal",
+                    "text-right text-base font-semibold tracking-normal tabular-nums",
                     styles.value,
                   )}
                 >

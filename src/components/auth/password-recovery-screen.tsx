@@ -8,6 +8,8 @@ import {
   BackToLogin,
   RecoveryShell,
 } from "@/components/auth/recovery-shell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/client";
 
 type RecoveryState = "idle" | "loading" | "ready" | "invalid" | "updated";
@@ -206,12 +208,16 @@ export function PasswordRecoveryScreen() {
   if (recoveryState === "loading") {
     return (
       <RecoveryShell>
-        <div className="mt-10 text-center">
-          <LoaderCircle className="mx-auto size-9 animate-spin text-[#171b25]" />
-          <h1 className="mt-6 text-2xl font-black">Validando tu enlace</h1>
-          <p className="mt-2 text-sm leading-6 text-[#6f7280]">
-            Un momento, estamos preparando el cambio de contraseña.
-          </p>
+        <div className="flex items-start gap-3">
+          <LoaderCircle className="mt-0.5 size-5 shrink-0 animate-spin text-muted-foreground" />
+          <div>
+            <h1 className="text-2xl font-semibold text-foreground">
+              Validando tu enlace
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              Un momento, estamos preparando el cambio de contraseña.
+            </p>
+          </div>
         </div>
       </RecoveryShell>
     );
@@ -220,21 +226,20 @@ export function PasswordRecoveryScreen() {
   if (recoveryState === "invalid") {
     return (
       <RecoveryShell>
-        <div className="mt-9 text-center">
-          <div className="mx-auto grid size-16 place-items-center rounded-full bg-[#fff1f1] text-[#b42318]">
-            <KeyRound className="size-8" strokeWidth={1.8} />
+        <div>
+          <div className="grid size-11 place-items-center rounded-full border border-danger/35 bg-danger-soft text-danger">
+            <KeyRound className="size-5" strokeWidth={1.9} />
           </div>
-          <h1 className="mt-6 text-3xl font-black">Enlace no válido</h1>
-          <p className="mt-3 text-sm leading-6 text-[#6f7280]">
+          <h1 className="mt-4 text-2xl font-semibold text-foreground">
+            Enlace no válido
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
             {formError ??
               "El enlace de recuperación no es válido o ha caducado. Solicita uno nuevo."}
           </p>
-          <Link
-            className="mt-7 flex h-12 items-center justify-center rounded-full bg-[#171b25] px-5 text-sm font-black uppercase tracking-[0.1em] text-white shadow-[0_18px_34px_rgba(23,27,37,0.22)] transition-transform hover:-translate-y-0.5"
-            href="/recuperar-contrasena"
-          >
-            Solicitar otro enlace
-          </Link>
+          <Button asChild className="mt-5 h-11 w-full rounded-full" size="lg">
+            <Link href="/recuperar-contrasena">Solicitar otro enlace</Link>
+          </Button>
           <BackToLogin />
         </div>
       </RecoveryShell>
@@ -244,23 +249,26 @@ export function PasswordRecoveryScreen() {
   if (recoveryState === "updated") {
     return (
       <RecoveryShell>
-        <div className="mt-9 text-center">
-          <div className="mx-auto grid size-16 place-items-center rounded-full bg-[#ecfdf3] text-[#087443]">
-            <Check className="size-8" strokeWidth={2.2} />
+        <div>
+          <div className="grid size-11 place-items-center rounded-full border border-positive/30 bg-positive-soft text-positive">
+            <Check className="size-5" strokeWidth={2.2} />
           </div>
-          <h1 className="mt-6 text-3xl font-black">Contraseña actualizada</h1>
-          <p className="mt-3 text-sm leading-6 text-[#6f7280]">
+          <h1 className="mt-4 text-2xl font-semibold text-foreground">
+            Contraseña actualizada
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
             Ya puedes entrar con tu nueva contraseña.
           </p>
-          <button
-            className="mt-7 flex h-12 items-center justify-center rounded-full bg-[#171b25] px-5 text-sm font-black uppercase tracking-[0.1em] text-white shadow-[0_18px_34px_rgba(23,27,37,0.22)] transition-transform hover:-translate-y-0.5"
+          <Button
+            className="mt-5 h-11 w-full rounded-full"
+            size="lg"
             type="button"
             onClick={() =>
               window.location.assign("/?role=investor&login_status=password_reset")
             }
           >
             Ir al inicio de sesión
-          </button>
+          </Button>
         </div>
       </RecoveryShell>
     );
@@ -268,22 +276,21 @@ export function PasswordRecoveryScreen() {
 
   return (
     <RecoveryShell>
-      <div className="mt-9">
-        <div className="grid size-14 place-items-center rounded-full bg-[#f7f5ef] text-[#171b25]">
-          <LockKeyhole className="size-7" strokeWidth={1.8} />
+      <div>
+        <div className="grid size-11 place-items-center rounded-full border border-border bg-secondary text-muted-foreground">
+          <LockKeyhole className="size-5" strokeWidth={1.9} />
         </div>
-        <h1 className="mt-6 text-3xl font-black">Crea tu nueva contraseña</h1>
-        <p className="mt-3 text-sm leading-6 text-[#6f7280]">
-          Elige una contraseña nueva para volver a acceder a tu panel.
-        </p>
+        <h1 className="mt-4 text-2xl font-semibold text-foreground">
+          Crea tu nueva contraseña
+        </h1>
 
-        <form className="mt-7 flex flex-col gap-4" onSubmit={handleSubmit}>
-          <label className="flex flex-col gap-2">
-            <span className="text-[0.68rem] font-bold uppercase tracking-[0.18em] text-[#6f7280]">
+        <form className="mt-5 flex flex-col gap-4" onSubmit={handleSubmit}>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">
               Nueva contraseña
             </span>
-            <input
-              className="h-12 rounded-full border border-[#171b25]/10 bg-white px-4 text-sm font-semibold text-[#171b25] shadow-[0_10px_24px_rgba(23,27,37,0.05)] outline-none focus:border-[#171b25]/35 focus:ring-4 focus:ring-[#171b25]/5"
+            <Input
+              className="h-11 rounded-full px-4"
               type="password"
               autoComplete="new-password"
               value={password}
@@ -291,12 +298,12 @@ export function PasswordRecoveryScreen() {
               required
             />
           </label>
-          <label className="flex flex-col gap-2">
-            <span className="text-[0.68rem] font-bold uppercase tracking-[0.18em] text-[#6f7280]">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">
               Repite la contraseña
             </span>
-            <input
-              className="h-12 rounded-full border border-[#171b25]/10 bg-white px-4 text-sm font-semibold text-[#171b25] shadow-[0_10px_24px_rgba(23,27,37,0.05)] outline-none focus:border-[#171b25]/35 focus:ring-4 focus:ring-[#171b25]/5"
+            <Input
+              className="h-11 rounded-full px-4"
               type="password"
               autoComplete="new-password"
               value={confirmation}
@@ -307,20 +314,21 @@ export function PasswordRecoveryScreen() {
 
           {formError ? (
             <p
-              className="rounded-2xl border border-red-900/10 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800"
+              className="rounded-2xl border border-danger/35 bg-danger-soft px-4 py-3 text-sm font-medium text-danger"
               role="alert"
             >
               {formError}
             </p>
           ) : null}
 
-          <button
-            className="mt-1 flex h-12 items-center justify-center rounded-full bg-[#171b25] px-5 text-sm font-black uppercase tracking-[0.1em] text-white shadow-[0_18px_34px_rgba(23,27,37,0.22)] transition-transform hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60"
+          <Button
+            className="mt-1 h-11 w-full rounded-full"
+            size="lg"
             type="submit"
             disabled={isSubmitting}
           >
             {isSubmitting ? "Guardando..." : "Guardar contraseña"}
-          </button>
+          </Button>
         </form>
         <BackToLogin />
       </div>
