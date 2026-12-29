@@ -2,7 +2,6 @@
 
 import { Fragment, useMemo, useState } from "react";
 import {
-  CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -217,12 +216,7 @@ function WeeklyBreakdown({
                       <span>{movement.note}</span>
                     </p>
                   </div>
-                  <span
-                    className={cn(
-                      "shrink-0 text-sm font-semibold tabular-nums",
-                      valueTone(signedAmount),
-                    )}
-                  >
+                  <span className="shrink-0 text-sm font-semibold tabular-nums text-card-foreground">
                     {formatCurrency(signedAmount, { sign: true })}
                   </span>
                 </div>
@@ -321,14 +315,14 @@ function MobileMonthlyRow({
               <MobileMetric
                 label="Aportaciones"
                 value={formatCurrency(item.contributions, { sign: true })}
-                tone="text-positive"
+                tone="text-foreground"
               />
             ) : null}
             {item.withdrawals > 0 ? (
               <MobileMetric
                 label="Retiradas"
                 value={formatCurrency(-item.withdrawals, { sign: true })}
-                tone="text-danger"
+                tone="text-foreground"
               />
             ) : null}
           </span>
@@ -420,16 +414,15 @@ export function MonthlySummaryTable({
   }
 
   return (
-    <Card>
-      <CardHeader className="flex-col items-start gap-4 border-b p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <CalendarDays className="size-5 shrink-0 text-muted-foreground" />
-          <CardTitle className="text-base font-semibold uppercase">
+    <Card className="overflow-hidden rounded-xl">
+      <CardHeader className="flex-col items-start gap-4 border-b border-border/70 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <CardTitle className="text-base font-semibold text-foreground">
             Resumen mensual
           </CardTitle>
         </div>
-        <div className="flex items-center gap-3">
-          <p className="hidden text-sm tabular-nums text-muted-foreground sm:block">
+        <div className="flex items-center gap-4">
+          <p className="hidden text-xs tabular-nums text-muted-foreground sm:block">
             {monthlyData.length} meses
           </p>
           <Button variant="outline" size="sm" onClick={exportCsv}>
@@ -464,11 +457,12 @@ export function MonthlySummaryTable({
             );
           })}
         </div>
-        <Table containerClassName="hidden max-h-[460px] md:block">
+        <Table containerClassName="hidden max-h-[480px] md:block">
           <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur">
             <TableRow className="hover:bg-transparent">
               <SortableTableHead
-                className="min-w-44"
+                buttonClassName="normal-case"
+                className="min-w-40 pl-6"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="date"
@@ -477,7 +471,8 @@ export function MonthlySummaryTable({
               </SortableTableHead>
               <SortableTableHead
                 align="right"
-                className="min-w-40"
+                buttonClassName="normal-case"
+                className="min-w-36"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="initialValue"
@@ -486,6 +481,7 @@ export function MonthlySummaryTable({
               </SortableTableHead>
               <SortableTableHead
                 align="right"
+                buttonClassName="normal-case"
                 className="min-w-36"
                 onSort={handleSort}
                 sortConfig={sortConfig}
@@ -495,7 +491,8 @@ export function MonthlySummaryTable({
               </SortableTableHead>
               <SortableTableHead
                 align="right"
-                className="min-w-32"
+                buttonClassName="normal-case"
+                className="min-w-28"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="withdrawals"
@@ -504,7 +501,8 @@ export function MonthlySummaryTable({
               </SortableTableHead>
               <SortableTableHead
                 align="right"
-                className="min-w-40"
+                buttonClassName="normal-case"
+                className="min-w-36"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="finalValue"
@@ -513,7 +511,8 @@ export function MonthlySummaryTable({
               </SortableTableHead>
               <SortableTableHead
                 align="right"
-                className="min-w-36"
+                buttonClassName="normal-case"
+                className="min-w-32"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="gain"
@@ -522,7 +521,8 @@ export function MonthlySummaryTable({
               </SortableTableHead>
               <SortableTableHead
                 align="right"
-                className="min-w-36"
+                buttonClassName="normal-case"
+                className="min-w-36 pr-6"
                 onSort={handleSort}
                 sortConfig={sortConfig}
                 sortKey="returnPct"
@@ -577,7 +577,7 @@ export function MonthlySummaryTable({
                       );
                     }}
                   >
-                    <TableCell className="font-medium text-card-foreground/90">
+                    <TableCell className="py-3.5 pl-6 font-medium text-card-foreground/90">
                       <div className="flex items-center gap-2">
                         <Button
                           type="button"
@@ -598,17 +598,17 @@ export function MonthlySummaryTable({
                             <ChevronRight data-icon="inline-start" />
                           )}
                         </Button>
-                        <span>{item.month}</span>
+                        <span className="whitespace-nowrap">{item.month}</span>
                       </div>
                     </TableCell>
-                    <TableCell className="text-right tabular-nums text-card-foreground/86">
+                    <TableCell className="py-3.5 text-right whitespace-nowrap tabular-nums text-card-foreground/86">
                       {formatCurrency(item.initialValue)}
                     </TableCell>
                     <TableCell
                       className={cn(
-                        "text-right tabular-nums font-medium",
+                        "py-3.5 text-right whitespace-nowrap tabular-nums font-medium",
                         item.contributions > 0
-                          ? "text-positive"
+                          ? "text-foreground"
                           : "text-muted-foreground",
                       )}
                     >
@@ -618,9 +618,9 @@ export function MonthlySummaryTable({
                     </TableCell>
                     <TableCell
                       className={cn(
-                        "text-right tabular-nums font-medium",
+                        "py-3.5 text-right whitespace-nowrap tabular-nums font-medium",
                         item.withdrawals > 0
-                          ? "text-danger"
+                          ? "text-foreground"
                           : "text-muted-foreground",
                       )}
                     >
@@ -628,12 +628,12 @@ export function MonthlySummaryTable({
                         ? formatCurrency(-item.withdrawals, { sign: true })
                         : "-"}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums text-card-foreground/86">
+                    <TableCell className="py-3.5 text-right whitespace-nowrap tabular-nums text-card-foreground/86">
                       {formatCurrency(item.finalValue)}
                     </TableCell>
                     <TableCell
                       className={cn(
-                        "text-right tabular-nums font-medium",
+                        "py-3.5 text-right whitespace-nowrap tabular-nums font-medium",
                         valueTone(item.gain),
                       )}
                     >
@@ -641,7 +641,7 @@ export function MonthlySummaryTable({
                     </TableCell>
                     <TableCell
                       className={cn(
-                        "text-right tabular-nums font-medium",
+                        "py-3.5 pr-6 text-right whitespace-nowrap tabular-nums font-medium",
                         valueTone(item.returnPct),
                       )}
                     >

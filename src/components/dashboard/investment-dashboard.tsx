@@ -7,14 +7,9 @@ import {
   BarChart3,
   CalendarDays,
   ChevronDown,
-  Clock3,
-  Coins,
-  Database,
   Info,
   LogOut,
   Target,
-  Trophy,
-  TrendingDown,
   TrendingUp,
   UserRound,
   X,
@@ -24,22 +19,23 @@ import {
 import { changeInvestorPassword } from "@/app/inversor/actions";
 import { PasswordChangeForm } from "@/components/admin/password-change-form";
 import { AccountMenu } from "@/components/dashboard/account-menu";
-import { InsightsPanel } from "@/components/dashboard/insights-panel";
-import { KpiCard } from "@/components/dashboard/kpi-card";
+import {
+  buildKeyInsightRows,
+  InsightsPanel,
+} from "@/components/dashboard/insights-panel";
 import { MonthlySummaryTable } from "@/components/dashboard/monthly-summary-table";
 import { OilDropIcon } from "@/components/landing/oil-drop-icon";
+import { Card } from "@/components/ui/card";
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { TooltipProvider } from "@/components/ui/tooltip";
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   capitalMovements as defaultCapitalMovements,
   dataUpdatedAt as defaultDataUpdatedAt,
   filterDataByRange,
-  getPreviousMonthLabel,
   investmentSummary as defaultInvestmentSummary,
   type CapitalMovementItem,
   type InvestmentSummary,
@@ -55,6 +51,7 @@ import {
   formatMonthOnly,
   formatPercent,
   formatShortDate,
+  formatShortMonthYearRange,
   formatWholeCurrency,
 } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
@@ -66,35 +63,33 @@ const InvestmentChartCard = dynamic(
     ),
   {
     ssr: false,
-    loading: () => <ChartLoadingCard />,
+    loading: () => <ChartLoadingBlock />,
   },
 );
 
-function ChartLoadingCard() {
+function ChartLoadingBlock() {
   return (
-    <Card className="overflow-hidden">
-      <CardHeader className="flex-col gap-3 p-4 sm:gap-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-        <CardTitle className="text-sm font-semibold uppercase sm:text-base">
-          Evolución del valor de la inversión
-        </CardTitle>
-        <div className="h-9 w-52 rounded-md border border-border bg-secondary/50" />
-      </CardHeader>
-      <CardContent className="p-4 pt-0 sm:p-5 sm:pt-0">
-        <div className="mb-4 flex flex-col gap-3 sm:mb-5">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:gap-5">
-            <div className="flex items-center gap-2 text-muted-foreground">
-              <span className="h-0.5 w-9 rounded-full bg-muted-foreground/45" />
-              Valor actual
+    <div className="min-w-0 p-6 lg:p-7">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-base font-semibold tracking-normal text-foreground">
+            Evolución de la inversión
+          </h2>
+          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <span className="h-0.5 w-6 rounded-full bg-muted-foreground/45" />
+              <span>Valor actual</span>
             </div>
-            <div className="flex items-center gap-2 text-muted-foreground">
-              <span className="h-0.5 w-9 rounded-full border-t border-dashed border-muted-foreground/45" />
-              Capital neto aportado
+            <div className="flex items-center gap-2">
+              <span className="h-0.5 w-6 rounded-full border-t border-dashed border-muted-foreground/45" />
+              <span>Capital neto aportado</span>
             </div>
           </div>
         </div>
-        <div className="h-[320px] rounded-md border border-border bg-muted/35 sm:h-[430px]" />
-      </CardContent>
-    </Card>
+        <div className="h-9 w-52 rounded-full border border-border bg-secondary/50" />
+      </div>
+      <div className="mt-4 h-[320px] rounded-md border border-border bg-muted/35 sm:h-[360px]" />
+    </div>
   );
 }
 
@@ -147,37 +142,32 @@ const mobileInvestorTabs: Array<{
   },
 ];
 
-function getKpiTone(value: number) {
+type MetricTone = "negative" | "neutral" | "positive";
+
+function getKpiTone(value: number): MetricTone {
   if (value > 0) {
-    return "positive" as const;
+    return "positive";
   }
 
   if (value < 0) {
-    return "negative" as const;
+    return "negative";
   }
 
-  return "neutral" as const;
+  return "neutral";
 }
 
-type MobileMetricTone = "negative" | "neutral" | "positive";
-
-type MobileMetricCardProps = {
-  explanation?: string;
-  helper: string;
-  icon: LucideIcon;
-  infoSide?: "left" | "right";
-  isInfoOpen?: boolean;
-  label: string;
-  onInfoToggle?: () => void;
-  tone: MobileMetricTone;
-  value: string;
+const metricToneClasses: Record<MetricTone, string> = {
+  negative: "text-danger",
+  neutral: "text-foreground",
+  positive: "text-positive",
 };
 
-type MobileInsightCardProps = {
-  detail: string;
-  icon: LucideIcon;
-  title: string;
-  tone: MobileMetricTone;
+type StripMetricItem = {
+  explanation: string;
+  helper: string;
+  id: string;
+  label: string;
+  tone: MetricTone;
   value: string;
 };
 
@@ -207,7 +197,12 @@ type MobileChartGeometry = {
   gridLines: Array<{ y: number; label: string }>;
   linePath: string;
   latest?: { x: number; y: number };
-  markers: Array<{ monthDate: string; point: MobileChartPoint; x: number; y: number }>;
+  markers: Array<{
+    monthDate: string;
+    point: MobileChartPoint;
+    x: number;
+    y: number;
+  }>;
   ticks: Array<{ label: string; x: number }>;
 };
 
@@ -217,6 +212,7 @@ type MobileChartCardProps = {
   range: RangeKey;
   series: MobileChartSeries;
   totalReturnDisplay: string;
+  totalReturnTone: MetricTone;
 };
 
 type MobileMonthlySortOrder = "newest" | "oldest";
@@ -286,23 +282,6 @@ function syncMobileRangeToUrl(nextRange: RangeKey) {
   mobileRangeListeners.forEach((listener) => listener());
 }
 
-const mobileMetricToneStyles: Record<
-  MobileMetricTone,
-  {
-    value: string;
-  }
-> = {
-  negative: {
-    value: "text-danger",
-  },
-  neutral: {
-    value: "text-foreground",
-  },
-  positive: {
-    value: "text-positive",
-  },
-};
-
 function getInvestorInitials(name: string | undefined, email: string) {
   const trimmedName = name?.trim();
 
@@ -317,19 +296,6 @@ function getInvestorInitials(name: string | undefined, email: string) {
   }
 
   return email.trim().slice(0, 2).toUpperCase() || "IN";
-}
-
-function getLatestTwelveLabel(
-  monthlyDataItems: MonthlyInvestmentItem[],
-  fallbackLabel: string,
-) {
-  const latestTwelve = monthlyDataItems.slice(-12);
-
-  if (latestTwelve.length <= 1) {
-    return fallbackLabel;
-  }
-
-  return `${latestTwelve[0].month} - ${latestTwelve.at(-1)?.month}`;
 }
 
 function formatMobileWeekRange(startDate: string, endDate: string) {
@@ -435,7 +401,8 @@ function buildMobileChartSeries(
     ];
   });
   const highPoint = points.reduce<MobileChartPoint | undefined>(
-    (highest, point) => (!highest || point.value > highest.value ? point : highest),
+    (highest, point) =>
+      !highest || point.value > highest.value ? point : highest,
     undefined,
   );
   const lowPoint = points.reduce<MobileChartPoint | undefined>(
@@ -451,9 +418,7 @@ function buildMobileChartSeries(
     lowPoint,
     periodLabel:
       firstMonth && latestMonth
-        ? `${formatCompactSpanishMonth(firstMonth.date)} - ${formatCompactSpanishMonth(
-            latestMonth.date,
-          )}`
+        ? formatShortMonthYearRange(firstMonth.date, latestMonth.date)
         : "Sin datos",
     points,
     rangeReturnPct: getCompoundReturnPct(visibleMonths),
@@ -484,7 +449,8 @@ function createMobileChartGeometry(
   const plotWidth = width - padding.left - padding.right;
   const plotHeight = height - padding.top - padding.bottom;
   const scaleX = (index: number) =>
-    padding.left + (points.length === 1 ? 0 : (plotWidth * index) / (points.length - 1));
+    padding.left +
+    (points.length === 1 ? 0 : (plotWidth * index) / (points.length - 1));
   const scaleY = (value: number) =>
     padding.top + ((upperBound - value) / valueRange) * plotHeight;
   const coordinates = points.map((point, index) => ({
@@ -493,7 +459,10 @@ function createMobileChartGeometry(
     y: scaleY(point.value),
   }));
   const linePath = coordinates
-    .map(({ x, y }, index) => `${index === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)}`)
+    .map(
+      ({ x, y }, index) =>
+        `${index === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)}`,
+    )
     .join(" ");
   const first = coordinates[0];
   const latest = coordinates.at(-1);
@@ -544,107 +513,31 @@ function createMobileChartGeometry(
   };
 }
 
-function MobileMetricCard({
+function MetricInfoTooltip({
   explanation,
-  helper,
-  icon: Icon,
-  infoSide = "right",
-  isInfoOpen = false,
   label,
-  onInfoToggle,
-  tone,
-  value,
-}: MobileMetricCardProps) {
-  const styles = mobileMetricToneStyles[tone];
-  const infoId = `mobile-info-${label.toLowerCase().replace(/\s+/g, "-")}`;
-
+}: {
+  explanation: string;
+  label: string;
+}) {
   return (
-    <article className="relative flex min-h-[116px] flex-col justify-between rounded-lg border border-border bg-card p-3.5">
-      {explanation ? (
-        <>
-          <button
-            aria-controls={infoId}
-            aria-expanded={isInfoOpen}
-            aria-label={`Explicar ${label}`}
-            className="absolute right-2 top-2 z-20 grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45"
-            onClick={onInfoToggle}
-            type="button"
-          >
-            <Info className="size-3.5" strokeWidth={2} />
-          </button>
-          {isInfoOpen ? (
-            <div
-              className={cn(
-                "absolute top-10 z-30 w-[min(14.5rem,calc(100vw-2.5rem))] rounded-md border border-input bg-popover p-3 text-left shadow-lg",
-                infoSide === "left" ? "left-2.5" : "right-2.5",
-              )}
-              id={infoId}
-              role="note"
-            >
-              <p className="text-xs font-semibold leading-4 text-popover-foreground">
-                {label}
-              </p>
-              <p className="mt-1 text-xs leading-4 text-muted-foreground">
-                {explanation}
-              </p>
-            </div>
-          ) : null}
-        </>
-      ) : null}
-      <div className="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-secondary">
-        <Icon className="size-4 text-muted-foreground" strokeWidth={1.9} />
-      </div>
-      <div className="mt-3 min-w-0">
-        <p
-          className={cn(
-            "text-base font-semibold leading-tight tracking-normal tabular-nums min-[390px]:text-2xl",
-            styles.value,
-          )}
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          aria-label={`Explicar ${label}`}
+          className="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground/55 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45"
+          type="button"
         >
-          {value}
+          <Info className="size-3.5" strokeWidth={1.9} />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent align="start" className="max-w-[260px]" side="top">
+        <p className="font-semibold text-popover-foreground">{label}</p>
+        <p className="mt-1 leading-4 text-popover-foreground/84">
+          {explanation}
         </p>
-        <p className="mt-1 text-xs leading-4 text-muted-foreground">
-          {helper}
-        </p>
-      </div>
-      <p className="sr-only">{label}</p>
-    </article>
-  );
-}
-
-function MobileInsightCard({
-  detail,
-  icon: Icon,
-  title,
-  tone,
-  value,
-}: MobileInsightCardProps) {
-  const styles = mobileMetricToneStyles[tone];
-
-  return (
-    <article className="flex min-h-[112px] flex-col justify-between rounded-lg border border-border bg-card p-3.5">
-      <div className="flex items-start justify-between gap-2">
-        <span className="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-secondary">
-          <Icon className="size-4 text-muted-foreground" strokeWidth={1.9} />
-        </span>
-        <p
-          className={cn(
-            "text-right text-base font-semibold leading-tight tracking-normal tabular-nums",
-            styles.value,
-          )}
-        >
-          {value}
-        </p>
-      </div>
-      <div className="mt-3 min-w-0">
-        <p className="text-sm font-medium leading-tight text-foreground">
-          {title}
-        </p>
-        <p className="mt-1 text-xs leading-4 text-muted-foreground">
-          {detail}
-        </p>
-      </div>
-    </article>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -664,14 +557,14 @@ function MobileMonthlyCard({
   return (
     <article
       className={cn(
-        "overflow-hidden rounded-lg border bg-card transition-colors",
+        "overflow-hidden rounded-2xl border bg-card transition-colors",
         isExpanded ? "border-input" : "border-border",
       )}
     >
       <button
         aria-expanded={isExpanded}
         aria-label={`${isExpanded ? "Contraer" : "Expandir"} ${month.month}`}
-        className="grid min-h-16 w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto_2rem] items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/45"
+        className="grid min-h-16 w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto_1.5rem] items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/35"
         onClick={onToggle}
         type="button"
       >
@@ -679,34 +572,30 @@ function MobileMonthlyCard({
           <span className="block truncate text-base font-semibold leading-tight text-foreground">
             {month.month}
           </span>
-          <span className="mt-1 flex flex-wrap items-center gap-x-2.5 text-xs text-muted-foreground tabular-nums">
+          <span className="mt-1 flex flex-wrap items-center gap-x-2.5 text-xs tabular-nums text-muted-foreground">
             <span>{formatWholeCurrency(month.finalValue)}</span>
             <span>{formatMobileWeeksCount(weeks)}</span>
           </span>
         </span>
         <span
           className={cn(
-            "shrink-0 pr-1 text-2xl font-semibold leading-none tabular-nums",
-            mobileMetricToneStyles[returnTone].value,
+            "shrink-0 text-xl font-semibold leading-none tabular-nums",
+            metricToneClasses[returnTone],
           )}
         >
           {formatPercent(month.returnPct, { sign: true })}
         </span>
-        <span
+        <ChevronDown
           className={cn(
-            "grid size-8 place-items-center rounded-md border border-border bg-secondary text-muted-foreground",
-            isExpanded && "border-input text-foreground",
+            "size-4 justify-self-end text-muted-foreground transition-transform duration-200",
+            isExpanded && "rotate-180 text-foreground",
           )}
-        >
-          <ChevronDown
-            className={cn("size-4 transition-transform", isExpanded && "rotate-180")}
-            strokeWidth={2}
-          />
-        </span>
+          strokeWidth={2}
+        />
       </button>
 
       {isExpanded ? (
-        <div className="border-t border-border px-4 pb-4 pt-3.5">
+        <div className="border-t border-border/70 px-4 pb-4 pt-3.5">
           <div className="grid grid-cols-3 gap-3 pb-3.5">
             <div>
               <p className="text-xs font-medium text-muted-foreground">
@@ -717,9 +606,7 @@ function MobileMonthlyCard({
               </p>
             </div>
             <div>
-              <p className="text-xs font-medium text-muted-foreground">
-                Final
-              </p>
+              <p className="text-xs font-medium text-muted-foreground">Final</p>
               <p className="mt-1 text-sm font-semibold tabular-nums text-foreground">
                 {formatWholeCurrency(month.finalValue)}
               </p>
@@ -731,7 +618,7 @@ function MobileMonthlyCard({
               <p
                 className={cn(
                   "mt-1 text-sm font-semibold tabular-nums",
-                  mobileMetricToneStyles[gainTone].value,
+                  metricToneClasses[gainTone],
                 )}
               >
                 {formatWholeCurrency(month.gain, { sign: true })}
@@ -739,7 +626,7 @@ function MobileMonthlyCard({
             </div>
           </div>
 
-          <div className="grid gap-2.5 border-t border-border pt-3.5">
+          <div className="grid gap-2.5 border-t border-border/70 pt-3.5">
             {weeks.map((week) => {
               const weeklyTone = getKpiTone(week.returnPct);
               const width = Math.max(
@@ -755,10 +642,10 @@ function MobileMonthlyCard({
                   <p className="truncate text-xs font-medium tabular-nums text-muted-foreground">
                     {formatMobileWeekRange(week.startDate, week.endDate)}
                   </p>
-                  <div className="h-1.5 overflow-hidden rounded-sm bg-secondary">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-secondary">
                     <div
                       className={cn(
-                        "h-full rounded-sm",
+                        "h-full rounded-full",
                         weeklyTone === "negative"
                           ? "bg-danger"
                           : weeklyTone === "positive"
@@ -771,7 +658,7 @@ function MobileMonthlyCard({
                   <p
                     className={cn(
                       "whitespace-nowrap text-right text-xs font-semibold tabular-nums",
-                      mobileMetricToneStyles[weeklyTone].value,
+                      metricToneClasses[weeklyTone],
                     )}
                   >
                     {formatPercent(week.returnPct, { sign: true })}
@@ -792,8 +679,11 @@ function MobileInvestmentChartCard({
   range,
   series,
   totalReturnDisplay,
+  totalReturnTone,
 }: MobileChartCardProps) {
-  const [selectedMonthDate, setSelectedMonthDate] = useState<string | null>(null);
+  const [selectedMonthDate, setSelectedMonthDate] = useState<string | null>(
+    null,
+  );
   const geometry = useMemo(
     () => createMobileChartGeometry(series.points),
     [series.points],
@@ -802,29 +692,30 @@ function MobileInvestmentChartCard({
     (marker) => marker.monthDate === selectedMonthDate,
   );
   const rangeTone = getKpiTone(series.rangeReturnPct);
-  const rangeStyles = mobileMetricToneStyles[rangeTone];
   const strokeColor = rangeTone === "negative" ? "#ff5d5d" : "#28e184";
 
   return (
-    <section className="rounded-lg border border-border bg-card p-4">
-      <div className="flex items-start justify-between gap-3">
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <div className="flex items-baseline justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-muted-foreground">Evolución</p>
-          <p className="mt-1.5 text-3xl font-semibold leading-none tabular-nums text-foreground">
+          <p className="text-xs font-medium text-muted-foreground">
+            Valor actual
+          </p>
+          <p className="mt-1 text-3xl font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
             {currentValue}
           </p>
         </div>
         <span
           className={cn(
-            "mt-1 inline-flex shrink-0 items-center rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-semibold tabular-nums",
-            rangeStyles.value,
+            "shrink-0 text-sm font-semibold tabular-nums",
+            metricToneClasses[totalReturnTone],
           )}
         >
           {totalReturnDisplay}
         </span>
       </div>
 
-      <div className="mt-4 grid grid-cols-4 gap-1 rounded-md border border-border bg-background p-1">
+      <div className="mt-4 grid grid-cols-4 gap-1 rounded-full border border-border bg-background/80 p-1">
         {mobileChartRangeOptions.map((option) => {
           const isSelected = range === option;
 
@@ -832,7 +723,7 @@ function MobileInvestmentChartCard({
             <button
               aria-pressed={isSelected}
               className={cn(
-                "min-h-8 cursor-pointer rounded-sm text-xs font-medium transition-colors",
+                "min-h-8 cursor-pointer rounded-full text-xs font-medium transition-colors",
                 isSelected
                   ? "bg-secondary text-foreground"
                   : "text-muted-foreground hover:text-foreground",
@@ -850,7 +741,7 @@ function MobileInvestmentChartCard({
         })}
       </div>
 
-      <div className="relative mt-3 h-[204px] overflow-hidden rounded-md border border-border/70 bg-background/60 px-2 pb-2 pt-3">
+      <div className="relative mt-4 h-[204px] overflow-hidden">
         {!geometry ? (
           <div className="grid h-full place-items-center text-sm text-muted-foreground">
             Sin datos suficientes.
@@ -864,9 +755,19 @@ function MobileInvestmentChartCard({
               viewBox="0 0 320 176"
             >
               <defs>
-                <linearGradient id="mobile-investment-area" x1="0" x2="0" y1="0" y2="1">
+                <linearGradient
+                  id="mobile-investment-area"
+                  x1="0"
+                  x2="0"
+                  y1="0"
+                  y2="1"
+                >
                   <stop offset="0%" stopColor={strokeColor} stopOpacity="0.24" />
-                  <stop offset="70%" stopColor={strokeColor} stopOpacity="0.06" />
+                  <stop
+                    offset="70%"
+                    stopColor={strokeColor}
+                    stopOpacity="0.06"
+                  />
                   <stop offset="100%" stopColor={strokeColor} stopOpacity="0" />
                 </linearGradient>
               </defs>
@@ -892,7 +793,10 @@ function MobileInvestmentChartCard({
                   </text>
                 </g>
               ))}
-              <path d={geometry.areaPath} fill="url(#mobile-investment-area)" />
+              <path
+                d={geometry.areaPath}
+                fill="url(#mobile-investment-area)"
+              />
               <path
                 d={geometry.linePath}
                 fill="none"
@@ -953,7 +857,7 @@ function MobileInvestmentChartCard({
                 </text>
               ))}
             </svg>
-            <div className="absolute inset-x-2 bottom-2 top-3 z-20">
+            <div className="absolute inset-0 z-20">
               {geometry.markers.map((marker) => (
                 <button
                   aria-label={`Ver detalle de ${marker.point.monthLabel}`}
@@ -976,16 +880,16 @@ function MobileInvestmentChartCard({
             </div>
             {selectedMarker ? (
               <div
-                className="pointer-events-auto absolute top-6 z-30 w-[15.5rem] rounded-md border border-input bg-popover p-3 text-xs shadow-lg"
+                className="pointer-events-auto absolute top-4 z-30 w-[15.5rem] rounded-xl border border-input bg-popover p-3 text-xs shadow-lg"
                 style={
                   selectedMarker.x < 164
-                    ? { left: "0.75rem" }
-                    : { right: "0.75rem" }
+                    ? { left: "0.5rem" }
+                    : { right: "0.5rem" }
                 }
               >
                 <button
                   aria-label="Cerrar detalle mensual"
-                  className="absolute right-2 top-2 grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="absolute right-2 top-2 grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                   onClick={() => setSelectedMonthDate(null)}
                   type="button"
                 >
@@ -997,7 +901,7 @@ function MobileInvestmentChartCard({
                 <div className="mt-2.5 grid gap-1.5">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">Valor</span>
-                    <span className="font-semibold tabular-nums text-positive">
+                    <span className="font-semibold tabular-nums text-popover-foreground">
                       {formatWholeCurrency(selectedMarker.point.value)}
                     </span>
                   </div>
@@ -1016,9 +920,9 @@ function MobileInvestmentChartCard({
                     <span
                       className={cn(
                         "font-semibold tabular-nums",
-                        mobileMetricToneStyles[
+                        metricToneClasses[
                           getKpiTone(selectedMarker.point.monthlyReturnPct)
-                        ].value,
+                        ],
                       )}
                     >
                       {formatPercent(selectedMarker.point.monthlyReturnPct, {
@@ -1033,9 +937,9 @@ function MobileInvestmentChartCard({
                     <span
                       className={cn(
                         "font-semibold tabular-nums",
-                        mobileMetricToneStyles[
+                        metricToneClasses[
                           getKpiTone(selectedMarker.point.accumulatedReturnPct)
-                        ].value,
+                        ],
                       )}
                     >
                       {formatPercent(
@@ -1051,9 +955,9 @@ function MobileInvestmentChartCard({
         )}
       </div>
 
-      <div className="mt-2.5 flex items-center justify-between gap-3 text-xs font-medium text-muted-foreground">
-        <span>{series.periodLabel}</span>
-        <span className={cn("tabular-nums", rangeStyles.value)}>
+      <div className="mt-3 flex items-center justify-between gap-3 border-t border-border/60 pt-3 text-xs font-medium text-muted-foreground">
+        <span className="tabular-nums">{series.periodLabel}</span>
+        <span className={cn("tabular-nums", metricToneClasses[rangeTone])}>
           {formatPercent(series.rangeReturnPct, { sign: true })}
         </span>
       </div>
@@ -1068,8 +972,8 @@ export function InvestmentDashboard({
   passwordError,
   passwordStatus,
   requiresPasswordChange,
-  subtitle = "Vision general de rendimiento y evolucion",
-  title = "Resumen de Inversion",
+  subtitle = "Visión general de rendimiento y evolución",
+  title = "Panel inversor",
   userEmail,
 }: InvestmentDashboardProps) {
   const data =
@@ -1105,12 +1009,18 @@ export function InvestmentDashboard({
   const profitTone = getKpiTone(investmentSummary.totalProfit);
   const annualizedTone = getKpiTone(investmentSummary.annualizedReturnPct);
   const drawdownTone = getKpiTone(investmentSummary.maxDrawdownPct);
-  const totalReturnDisplay = formatPercent(
-    investmentSummary.totalReturnPct,
+  const currentValueDisplay = formatWholeCurrency(
+    investmentSummary.currentValue,
+  );
+  const totalProfitDisplay = formatWholeCurrency(
+    investmentSummary.totalProfit,
     {
       sign: true,
     },
   );
+  const totalReturnDisplay = formatPercent(investmentSummary.totalReturnPct, {
+    sign: true,
+  });
   const annualizedReturnDisplay = formatPercent(
     investmentSummary.annualizedReturnPct,
     {
@@ -1120,166 +1030,48 @@ export function InvestmentDashboard({
   const drawdownDisplay = formatPercent(investmentSummary.maxDrawdownPct, {
     sign: true,
   });
-  const maxDrawdownPeriod = data.monthlyData.length
-    ? getPreviousMonthLabel(data.monthlyData, investmentSummary.maxDrawdown)
-    : "Sin datos";
-  const kpis = [
+
+  const currentValueExplanation =
+    "Valor estimado de tu inversión hoy, después de aplicar aportaciones, retiradas y rentabilidades guardadas.";
+  const totalPerformanceExplanation =
+    "Beneficio en euros (valor actual + retiradas − aportaciones) y rentabilidad acumulada TWR sin distorsión por aportaciones o retiradas.";
+
+  const metricStripItems: StripMetricItem[] = [
     {
-      label: "Capital neto aportado",
+      id: "capital",
+      label: "Capital aportado",
       value: formatWholeCurrency(investmentSummary.netCapitalContributed),
       helper: `Aportado ${formatWholeCurrency(
         investmentSummary.totalContributions,
       )}, retirado ${formatWholeCurrency(investmentSummary.totalWithdrawals)}`,
       explanation:
         "Capital que has aportado menos retiradas. No incluye beneficios ni pérdidas de mercado.",
-      icon: Database,
-      tone: "neutral" as const,
+      tone: "neutral",
     },
     {
-      label: "Valor actual",
-      value: formatWholeCurrency(investmentSummary.currentValue),
-      helper: "Valor de mercado actual",
-      explanation:
-        "Valor estimado de tu inversión hoy, después de aplicar aportaciones, retiradas y rentabilidades guardadas.",
-      icon: TrendingUp,
-      tone: returnTone,
-    },
-    {
-      label: "Beneficio total",
-      value: formatWholeCurrency(investmentSummary.totalProfit, {
-        sign: true,
-      }),
-      helper: "Valor actual + retiradas − aportaciones",
-      explanation:
-        "Ganancia o pérdida en euros. Se calcula como valor actual más retiradas menos todo el capital aportado.",
-      icon: Coins,
-      tone: profitTone,
-    },
-    {
-      label: "Rentabilidad total (TWR)",
-      value: totalReturnDisplay,
-      helper: "Acumulada desde el inicio",
-      explanation:
-        "Rentabilidad acumulada del producto desde tu inicio. Usa TWR para medir rendimiento sin distorsión por aportaciones o retiradas.",
-      icon: Target,
-      tone: returnTone,
-    },
-    {
+      id: "annualized",
       label: "Rentabilidad anualizada (TWR)",
       value: annualizedReturnDisplay,
       helper: "Ritmo anual equivalente",
       explanation:
         "La rentabilidad total expresada como ritmo anual según tus días reales de inversión. En períodos cortos puede verse muy alta o muy baja.",
-      icon: BarChart3,
       tone: annualizedTone,
     },
     {
+      id: "drawdown",
       label: "Máxima caída",
       value: drawdownDisplay,
       helper: "Desde máximo histórico",
       explanation:
         "Mayor caída desde un máximo histórico hasta un punto posterior más bajo. Sirve para ver el riesgo de retroceso.",
-      icon: TrendingDown,
       tone: drawdownTone,
     },
-  ] as const;
-  const mobileSummaryCards: MobileMetricCardProps[] = [
-    {
-      explanation:
-        "Capital que has aportado menos retiradas. No incluye beneficios ni pérdidas de mercado.",
-      helper: "Capital neto aportado",
-      icon: Database,
-      label: "Capital neto",
-      tone: "neutral",
-      value: formatWholeCurrency(investmentSummary.netCapitalContributed),
-    },
-    {
-      explanation:
-        "Ganancia o pérdida en euros. Se calcula como valor actual más retiradas menos todo el capital aportado.",
-      helper: "Beneficio total",
-      icon: Coins,
-      label: "Beneficio",
-      tone: profitTone,
-      value: formatWholeCurrency(investmentSummary.totalProfit, {
-        sign: true,
-      }),
-    },
-    {
-      explanation:
-        "La rentabilidad total expresada como ritmo anual según tus días reales de inversión. En períodos cortos puede verse muy alta o muy baja.",
-      helper: "Rentabilidad anualizada (TWR)",
-      icon: BarChart3,
-      label: "Anualizada",
-      tone: annualizedTone,
-      value: annualizedReturnDisplay,
-    },
-    {
-      explanation:
-        "Mayor caída desde un máximo histórico hasta un punto posterior más bajo. Sirve para ver el riesgo de retroceso.",
-      helper: "Desde máximo histórico",
-      icon: TrendingDown,
-      label: "Máxima caída",
-      tone: drawdownTone,
-      value: drawdownDisplay,
-    },
   ];
-  const mobileInsightsCards: MobileInsightCardProps[] = [
-    {
-      detail: investmentSummary.bestMonth.month,
-      icon: Trophy,
-      title: "Mejor mes",
-      tone: getKpiTone(investmentSummary.bestMonth.returnPct),
-      value: formatPercent(investmentSummary.bestMonth.returnPct, {
-        sign: true,
-      }),
-    },
-    {
-      detail: investmentSummary.worstMonth.month,
-      icon: Target,
-      title: "Peor mes",
-      tone: getKpiTone(investmentSummary.worstMonth.returnPct),
-      value: formatPercent(investmentSummary.worstMonth.returnPct, {
-        sign: true,
-      }),
-    },
-    {
-      detail: investmentSummary.bestPositiveStreak.label || "Sin racha",
-      icon: TrendingUp,
-      title: "Mejor racha",
-      tone: getKpiTone(investmentSummary.bestPositiveStreak.months),
-      value: `${investmentSummary.bestPositiveStreak.months} meses`,
-    },
-    {
-      detail: maxDrawdownPeriod,
-      icon: TrendingDown,
-      title: "Máxima caída",
-      tone: getKpiTone(investmentSummary.maxDrawdownPct),
-      value: formatPercent(investmentSummary.maxDrawdownPct, {
-        sign: true,
-      }),
-    },
-    {
-      detail: investmentSummary.currentMonth.month,
-      icon: CalendarDays,
-      title: "Mes actual",
-      tone: getKpiTone(investmentSummary.currentMonth.returnPct),
-      value: formatPercent(investmentSummary.currentMonth.returnPct, {
-        sign: true,
-      }),
-    },
-    {
-      detail: getLatestTwelveLabel(
-        data.monthlyData,
-        investmentSummary.currentMonth.month,
-      ),
-      icon: Clock3,
-      title: "Últimos 12 meses",
-      tone: getKpiTone(investmentSummary.lastTwelveMonthsReturnPct),
-      value: formatPercent(investmentSummary.lastTwelveMonthsReturnPct, {
-        sign: true,
-      }),
-    },
-  ];
+
+  const keyInsightRows = useMemo(
+    () => buildKeyInsightRows(investmentSummary),
+    [investmentSummary],
+  );
   const mobileChartSeries = useMemo(
     () =>
       buildMobileChartSeries(
@@ -1315,18 +1107,6 @@ export function InvestmentDashboard({
     syncMobileRangeToUrl(nextRange);
   }
 
-  function renderKpiSection() {
-    return (
-      <TooltipProvider delayDuration={120}>
-        <section className="grid gap-3 min-[380px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-          {kpis.map((kpi) => (
-            <KpiCard key={kpi.label} {...kpi} />
-          ))}
-        </section>
-      </TooltipProvider>
-    );
-  }
-
   function renderAccountMenu(variant: "desktop" | "mobile") {
     if (!userEmail) {
       return null;
@@ -1338,11 +1118,11 @@ export function InvestmentDashboard({
           <button
             aria-expanded={isMobileAccountMenuOpen}
             aria-label="Abrir ajustes de cuenta"
-            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md pr-2 text-left"
+            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-full pr-3 text-left transition-opacity hover:opacity-90"
             onClick={() => setIsMobileAccountMenuOpen(true)}
             type="button"
           >
-            <span className="grid size-10 shrink-0 place-items-center rounded-md border border-border bg-card text-sm font-semibold text-foreground">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full border border-border bg-card text-sm font-semibold text-foreground">
               {investorInitials}
             </span>
             <span className="min-w-0 flex-1">
@@ -1370,14 +1150,14 @@ export function InvestmentDashboard({
                   type="button"
                 />
               )}
-              <div className="relative mx-auto flex max-h-full max-w-md flex-col overflow-y-auto rounded-lg border border-border bg-card p-4 shadow-xl">
+              <div className="relative mx-auto flex max-h-full max-w-md flex-col overflow-y-auto rounded-2xl border border-border bg-card p-4 shadow-xl">
                 <div className="mb-4 grid grid-cols-[2.75rem_1fr_2.75rem] items-center">
                   {requiresPasswordChange ? (
                     <span />
                   ) : (
                     <button
                       aria-label="Cerrar ajustes"
-                      className="grid size-11 cursor-pointer place-items-center rounded-md border border-border bg-secondary text-foreground transition-colors hover:bg-accent"
+                      className="grid size-11 cursor-pointer place-items-center rounded-full border border-border bg-secondary text-foreground transition-colors hover:bg-accent"
                       onClick={() => setIsMobileAccountMenuOpen(false)}
                       type="button"
                     >
@@ -1393,9 +1173,9 @@ export function InvestmentDashboard({
                   <span />
                 </div>
 
-                <div className="overflow-hidden rounded-md border border-border bg-background/60 p-1.5">
-                  <div className="flex min-h-14 items-center gap-3 rounded-sm px-3 py-2.5">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-muted-foreground">
+                <div className="overflow-hidden rounded-xl border border-border bg-background/60 p-1.5">
+                  <div className="flex min-h-14 items-center gap-3 rounded-lg px-3 py-2.5">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground">
                       <UserRound className="size-4" strokeWidth={1.9} />
                     </span>
                     <span className="min-w-0 flex-1">
@@ -1423,10 +1203,10 @@ export function InvestmentDashboard({
 
                   <form action="/auth/signout" method="post">
                     <button
-                      className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md px-3 text-left text-sm font-medium text-foreground transition-colors hover:bg-secondary/70"
+                      className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-foreground transition-colors hover:bg-secondary/70"
                       type="submit"
                     >
-                      <span className="grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-muted-foreground">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground">
                         <LogOut className="size-4" strokeWidth={1.9} />
                       </span>
                       Cerrar sesión
@@ -1460,119 +1240,261 @@ export function InvestmentDashboard({
 
   function renderDesktopDashboard() {
     return (
-      <main className="hidden min-h-screen bg-background px-3 py-4 sm:px-6 sm:py-6 lg:block lg:px-8">
-        <div className="mx-auto flex max-w-[1780px] flex-col gap-4 sm:gap-5">
-          <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div className="flex items-start gap-3">
+      <main className="hidden min-h-screen bg-background px-6 py-8 lg:block lg:px-8">
+        <div className="mx-auto max-w-7xl space-y-8">
+          <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-center gap-3.5">
               <span
                 aria-hidden="true"
-                className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-md border border-border bg-card text-foreground"
+                className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-card text-foreground"
               >
                 <OilDropIcon className="size-5" />
               </span>
-              <div>
-                <h1 className="text-2xl font-semibold leading-tight tracking-normal text-foreground sm:text-3xl">
+              <div className="min-w-0">
+                <h1 className="text-2xl font-semibold leading-tight tracking-[-0.02em] text-foreground">
                   {title}
                 </h1>
-                <p className="mt-1 text-sm text-muted-foreground">
+                <p className="mt-0.5 text-sm text-muted-foreground">
                   {subtitle}
                 </p>
               </div>
             </div>
-            <div className="flex w-full flex-col gap-3 lg:w-auto lg:items-end">
-              <div className="relative w-full sm:w-auto lg:shrink-0">
-                {renderAccountMenu("desktop")}
-              </div>
+            <div className="relative shrink-0">
+              {renderAccountMenu("desktop")}
             </div>
           </header>
 
-          <div className="flex flex-col gap-5">
-            {renderKpiSection()}
+          <TooltipProvider delayDuration={120}>
+            <Card className="overflow-hidden rounded-xl border-border bg-card">
+              <section className="border-b border-border/70 px-6 py-6 lg:px-7 lg:py-7">
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm font-medium text-muted-foreground">
+                      Valor actual
+                    </span>
+                    <MetricInfoTooltip
+                      explanation={currentValueExplanation}
+                      label="Valor actual"
+                    />
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-2">
+                    <p className="text-4xl font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground xl:text-[2.75rem]">
+                      {currentValueDisplay}
+                    </p>
+                    <div className="inline-flex items-center gap-2 text-base font-medium tabular-nums lg:text-lg">
+                      <span className={metricToneClasses[profitTone]}>
+                        {totalProfitDisplay}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="text-muted-foreground/60"
+                      >
+                        ·
+                      </span>
+                      <span className={metricToneClasses[returnTone]}>
+                        {totalReturnDisplay}
+                      </span>
+                      <MetricInfoTooltip
+                        explanation={totalPerformanceExplanation}
+                        label="Beneficio y rentabilidad total"
+                      />
+                    </div>
+                  </div>
+                </div>
 
-            <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_390px] 2xl:grid-cols-[minmax(0,1fr)_430px]">
-              <InvestmentChartCard monthlyData={data.monthlyData} />
-              <InsightsPanel
-                investmentSummary={data.summary}
-                monthlyData={data.monthlyData}
-              />
-            </section>
+                <div className="mt-6 grid grid-cols-3 divide-x divide-border/70 border-t border-border/60 pt-5">
+                  {metricStripItems.map((metric, index) => (
+                    <div
+                      key={metric.id}
+                      className={cn(
+                        "min-w-0",
+                        index === 0 && "pr-6",
+                        index === 1 && "px-6",
+                        index === 2 && "pl-6",
+                      )}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-medium text-muted-foreground">
+                          {metric.label}
+                        </span>
+                        <MetricInfoTooltip
+                          explanation={metric.explanation}
+                          label={metric.label}
+                        />
+                      </div>
+                      <p
+                        className={cn(
+                          "mt-2 whitespace-nowrap text-xl font-semibold leading-tight tracking-[-0.015em] tabular-nums",
+                          metricToneClasses[metric.tone],
+                        )}
+                      >
+                        {metric.value}
+                      </p>
+                      <p className="mt-1 truncate text-xs tabular-nums text-muted-foreground">
+                        {metric.helper}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
 
-            <MonthlySummaryTable
-              capitalMovements={data.capitalMovements}
-              monthlyData={data.monthlyData}
-              weeklyData={data.weeklyData}
-            />
-          </div>
+              <section className="grid lg:grid-cols-[minmax(0,1fr)_310px] xl:grid-cols-[minmax(0,1fr)_340px] lg:divide-x lg:divide-border/70">
+                <InvestmentChartCard embedded monthlyData={data.monthlyData} />
+                <InsightsPanel
+                  embedded
+                  investmentSummary={data.summary}
+                  monthlyData={data.monthlyData}
+                />
+              </section>
+            </Card>
+          </TooltipProvider>
+
+          <MonthlySummaryTable
+            capitalMovements={data.capitalMovements}
+            monthlyData={data.monthlyData}
+            weeklyData={data.weeklyData}
+          />
         </div>
       </main>
     );
   }
 
   function renderMobileSummary() {
-    return (
-      <div className="h-full pb-8">
-        <div className="mb-3">
-          <h1 className="text-2xl font-semibold leading-tight text-foreground">
-            Resumen
-          </h1>
-        </div>
+    const isHeroInfoOpen = activeMobileInfo === "hero-value";
 
-        <section className="rounded-lg border border-border bg-card p-4">
-          <p className="text-xs font-medium text-muted-foreground">
-            Valor actual
+    return (
+      <div className="space-y-6 pb-8">
+        <section className="px-1 pt-2">
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-xs font-medium text-muted-foreground">
+              Valor actual
+            </h1>
+            <button
+              aria-expanded={isHeroInfoOpen}
+              aria-label="Explicar Valor actual"
+              className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground/65 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45"
+              onClick={() =>
+                setActiveMobileInfo((current) =>
+                  current === "hero-value" ? null : "hero-value",
+                )
+              }
+              type="button"
+            >
+              <Info className="size-3.5" strokeWidth={1.9} />
+            </button>
+          </div>
+
+          <p className="mt-2 text-[2.5rem] font-semibold leading-none tracking-[-0.035em] tabular-nums text-foreground">
+            {currentValueDisplay}
           </p>
-          <p className="mt-1.5 text-3xl font-semibold leading-tight tabular-nums text-foreground">
-            {formatWholeCurrency(investmentSummary.currentValue)}
-          </p>
-          <span className="mt-3 inline-flex w-fit items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 py-1 text-xs font-semibold tabular-nums">
-            <Target
-              className="size-3.5 text-muted-foreground"
-              strokeWidth={2}
-            />
-            <span className={mobileMetricToneStyles[returnTone].value}>
+
+          <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-medium tabular-nums">
+            <span className={metricToneClasses[profitTone]}>
+              {totalProfitDisplay}
+            </span>
+            <span aria-hidden="true" className="text-muted-foreground/60">
+              ·
+            </span>
+            <span className={metricToneClasses[returnTone]}>
               {totalReturnDisplay}
             </span>
-            <span className="font-medium text-muted-foreground">total</span>
-          </span>
+            <span className="text-xs font-normal text-muted-foreground">
+              desde el inicio
+            </span>
+          </div>
+
+          {isHeroInfoOpen ? (
+            <p className="mt-3 rounded-xl border border-border bg-card px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">
+              {currentValueExplanation}
+            </p>
+          ) : null}
         </section>
 
-        <TooltipProvider delayDuration={120}>
-          <section className="mt-3 grid grid-cols-2 gap-3">
-            {mobileSummaryCards.map((card) => (
-              <MobileMetricCard
-                infoSide={
-                  card.label === "Capital neto" || card.label === "Anualizada"
-                    ? "left"
-                    : "right"
-                }
-                isInfoOpen={activeMobileInfo === card.label}
-                key={card.label}
-                onInfoToggle={() =>
-                  setActiveMobileInfo((currentLabel) =>
-                    currentLabel === card.label ? null : card.label,
-                  )
-                }
-                {...card}
-              />
-            ))}
-          </section>
-        </TooltipProvider>
+        <section
+          aria-label="Métricas principales"
+          className="divide-y divide-border/70 rounded-2xl border border-border bg-card"
+        >
+          {metricStripItems.map((metric) => {
+            const isOpen = activeMobileInfo === metric.id;
+
+            return (
+              <div key={metric.id} className="px-4 py-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-sm font-medium text-foreground">
+                        {metric.label}
+                      </span>
+                      <button
+                        aria-expanded={isOpen}
+                        aria-label={`Explicar ${metric.label}`}
+                        className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground/65 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45"
+                        onClick={() =>
+                          setActiveMobileInfo((current) =>
+                            current === metric.id ? null : metric.id,
+                          )
+                        }
+                        type="button"
+                      >
+                        <Info className="size-3.5" strokeWidth={1.9} />
+                      </button>
+                    </div>
+                    <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                      {metric.helper}
+                    </p>
+                  </div>
+                  <p
+                    className={cn(
+                      "shrink-0 whitespace-nowrap text-right text-base font-semibold tabular-nums",
+                      metricToneClasses[metric.tone],
+                    )}
+                  >
+                    {metric.value}
+                  </p>
+                </div>
+                {isOpen ? (
+                  <p className="mt-2.5 border-t border-border/60 pt-2.5 text-xs leading-5 text-muted-foreground">
+                    {metric.explanation}
+                  </p>
+                ) : null}
+              </div>
+            );
+          })}
+        </section>
       </div>
     );
   }
 
   function renderMobileInsights() {
     return (
-      <div className="h-full pb-8">
-        <div className="mb-3">
-          <h1 className="text-2xl font-semibold leading-tight text-foreground">
-            Indicadores clave
-          </h1>
-        </div>
+      <div className="space-y-4 pb-8">
+        <h1 className="px-1 text-xl font-semibold leading-tight text-foreground">
+          Indicadores clave
+        </h1>
 
-        <section className="grid grid-cols-2 gap-3">
-          {mobileInsightsCards.map((card) => (
-            <MobileInsightCard key={card.title} {...card} />
+        <section className="divide-y divide-border/70 rounded-2xl border border-border bg-card">
+          {keyInsightRows.map((insight) => (
+            <div
+              key={insight.title}
+              className="flex items-center justify-between gap-4 px-4 py-4"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">
+                  {insight.title}
+                </p>
+                <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                  {insight.detail}
+                </p>
+              </div>
+              <p
+                className={cn(
+                  "shrink-0 whitespace-nowrap text-right text-base font-semibold tabular-nums",
+                  metricToneClasses[insight.tone],
+                )}
+              >
+                {insight.value}
+              </p>
+            </div>
           ))}
         </section>
       </div>
@@ -1581,19 +1503,18 @@ export function InvestmentDashboard({
 
   function renderMobileChart() {
     return (
-      <div className="h-full pb-8">
-        <div className="mb-3">
-          <h1 className="text-2xl font-semibold leading-tight text-foreground">
-            Gráfico
-          </h1>
-        </div>
+      <div className="space-y-4 pb-8">
+        <h1 className="px-1 text-xl font-semibold leading-tight text-foreground">
+          Evolución de la inversión
+        </h1>
 
         <MobileInvestmentChartCard
-          currentValue={formatWholeCurrency(investmentSummary.currentValue)}
+          currentValue={currentValueDisplay}
           onRangeChange={handleMobileChartRangeChange}
           range={mobileChartRange}
           series={mobileChartSeries}
           totalReturnDisplay={`${totalReturnDisplay} total`}
+          totalReturnTone={returnTone}
         />
       </div>
     );
@@ -1601,22 +1522,21 @@ export function InvestmentDashboard({
 
   function renderMobileMonthly() {
     const sortLabel =
+      mobileMonthlySortOrder === "newest" ? "Recientes" : "Antiguos";
+    const sortAriaLabel =
       mobileMonthlySortOrder === "newest"
         ? "Reciente primero"
         : "Antiguo primero";
 
     return (
-      <div className="h-full pb-8">
-        <div className="mb-3">
-          <h1 className="text-2xl font-semibold leading-tight text-foreground">
-            Mensual
+      <div className="space-y-4 pb-8">
+        <div className="flex items-center justify-between gap-3 px-1">
+          <h1 className="whitespace-nowrap text-xl font-semibold leading-tight text-foreground">
+            Resumen mensual
           </h1>
-        </div>
-
-        <div className="mb-3 flex items-center">
           <button
-            aria-label={`Cambiar orden. Orden actual: ${sortLabel}`}
-            className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45"
+            aria-label={`Cambiar orden. Orden actual: ${sortAriaLabel}`}
+            className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45"
             onClick={() =>
               setMobileMonthlySortOrder((currentOrder) =>
                 currentOrder === "newest" ? "oldest" : "newest",
@@ -1656,27 +1576,10 @@ export function InvestmentDashboard({
     );
   }
 
-  function renderMobileEmptyTab() {
-    const activeTab = mobileInvestorTabs.find(
-      (tab) => tab.id === activeMobileTab,
-    );
-
-    return (
-      <div className="h-full">
-        <p className="text-xs font-medium text-muted-foreground">
-          Próximamente
-        </p>
-        <h1 className="mt-1.5 text-2xl font-semibold leading-tight text-foreground">
-          {activeTab?.label}
-        </h1>
-      </div>
-    );
-  }
-
   function renderMobileDashboard() {
     return (
       <main className="relative flex h-[100dvh] min-h-[100svh] overflow-hidden bg-background text-foreground lg:hidden">
-        <div className="relative z-10 flex h-full w-full flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+5rem)] pt-4">
+        <div className="relative z-10 flex h-full w-full flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] pt-4">
           <header className="relative mb-3 min-h-11">
             {renderAccountMenu("mobile")}
           </header>
@@ -1686,18 +1589,16 @@ export function InvestmentDashboard({
               ? renderMobileSummary()
               : activeMobileTab === "chart"
                 ? renderMobileChart()
-              : activeMobileTab === "insights"
-                ? renderMobileInsights()
-              : activeMobileTab === "monthly"
-                ? renderMobileMonthly()
-              : renderMobileEmptyTab()}
+                : activeMobileTab === "insights"
+                  ? renderMobileInsights()
+                  : renderMobileMonthly()}
           </section>
         </div>
 
         <nav
           aria-label="Navegación del panel inversor"
           className={cn(
-            "fixed bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] left-4 right-4 z-30 mx-auto flex max-w-md items-stretch gap-1 rounded-lg border border-input bg-card p-1 shadow-lg",
+            "fixed bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] left-1/2 z-30 flex w-[min(calc(100vw-2rem),22.5rem)] -translate-x-1/2 items-center gap-1 rounded-full border border-white/[0.10] bg-card/85 p-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.58),inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-xl transition-opacity duration-200",
             isMobileAccountMenuOpen && "pointer-events-none opacity-0",
           )}
         >
@@ -1711,18 +1612,21 @@ export function InvestmentDashboard({
                 type="button"
                 aria-pressed={isActive}
                 className={cn(
-                  "flex min-h-11 min-w-11 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-md px-1.5 py-1.5 transition-colors",
+                  "flex min-h-11 min-w-11 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-full px-2 py-1.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                   isActive
-                    ? "bg-secondary text-foreground"
-                    : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground",
+                    ? "bg-secondary text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
                 onClick={() => {
                   setActiveMobileInfo(null);
                   setActiveMobileTab(tab.id);
                 }}
               >
-                <Icon className="size-4 shrink-0" strokeWidth={2} />
-                <span className="truncate text-xs font-medium leading-none">
+                <Icon
+                  className="size-[17px] shrink-0"
+                  strokeWidth={isActive ? 2.15 : 1.8}
+                />
+                <span className="truncate text-[11px] font-medium leading-none">
                   {tab.label}
                 </span>
               </button>

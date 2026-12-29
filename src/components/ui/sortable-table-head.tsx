@@ -15,6 +15,7 @@ export type SortConfig<K extends string> = {
 
 export function SortableTableHead<K extends string>({
   align = "left",
+  buttonClassName,
   children,
   className,
   onSort,
@@ -22,6 +23,7 @@ export function SortableTableHead<K extends string>({
   sortKey,
 }: {
   align?: "left" | "right";
+  buttonClassName?: string;
   children: ReactNode;
   className?: string;
   onSort: (sortKey: K) => void;
@@ -44,21 +46,40 @@ export function SortableTableHead<K extends string>({
     <TableHead aria-sort={ariaSort} className={className}>
       <button
         className={cn(
-          "inline-flex w-full cursor-pointer items-center gap-1.5 rounded-md py-1 text-xs font-medium uppercase text-muted-foreground transition-colors hover:text-card-foreground",
+          "group/sort inline-flex w-full cursor-pointer items-center gap-1.5 rounded-md py-1 text-xs font-medium uppercase text-muted-foreground transition-colors hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45",
           align === "right" ? "justify-end" : "justify-start",
           isActive && "text-card-foreground",
+          buttonClassName,
         )}
         onClick={() => onSort(sortKey)}
         title="Ordenar"
         type="button"
       >
-        <span>{children}</span>
-        <SortIcon
-          className={cn(
-            "size-3.5 shrink-0",
-            isActive ? "text-primary" : "text-muted-foreground/70",
-          )}
-        />
+        {align === "right" ? (
+          <>
+            <SortIcon
+              className={cn(
+                "size-3.5 shrink-0 transition-opacity duration-150",
+                isActive
+                  ? "opacity-100 text-foreground"
+                  : "opacity-0 text-muted-foreground/75 group-hover/sort:opacity-100 group-focus-visible/sort:opacity-100",
+              )}
+            />
+            <span>{children}</span>
+          </>
+        ) : (
+          <>
+            <span>{children}</span>
+            <SortIcon
+              className={cn(
+                "size-3.5 shrink-0 transition-opacity duration-150",
+                isActive
+                  ? "opacity-100 text-foreground"
+                  : "opacity-0 text-muted-foreground/75 group-hover/sort:opacity-100 group-focus-visible/sort:opacity-100",
+              )}
+            />
+          </>
+        )}
       </button>
     </TableHead>
   );

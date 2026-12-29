@@ -98,22 +98,22 @@ type ChartTooltipProps = {
 
 const annotationColors = {
   positive: {
-    fill: "rgba(21, 128, 61, 0.96)",
-    stroke: "rgba(74, 222, 128, 0.42)",
-    text: "#ecfdf5",
-    detail: "#bbf7d0",
+    fill: "#0d1524",
+    stroke: "rgba(148, 163, 184, 0.28)",
+    text: "#f8fafc",
+    detail: "#28e184",
   },
   neutral: {
-    fill: "rgba(30, 41, 59, 0.96)",
-    stroke: "rgba(203, 213, 225, 0.32)",
+    fill: "#0d1524",
+    stroke: "rgba(148, 163, 184, 0.28)",
     text: "#f8fafc",
-    detail: "#cbd5e1",
+    detail: "#94a3b8",
   },
   negative: {
-    fill: "rgba(127, 29, 29, 0.96)",
-    stroke: "rgba(248, 113, 113, 0.42)",
-    text: "#fff1f2",
-    detail: "#fecaca",
+    fill: "#0d1524",
+    stroke: "rgba(148, 163, 184, 0.28)",
+    text: "#f8fafc",
+    detail: "#ff5d5d",
   },
 };
 
@@ -184,12 +184,18 @@ function AnnotationLabel({
         y={detail ? -22 : -9}
         fill={colors.text}
         fontSize={12}
-        fontWeight={700}
+        fontWeight={600}
       >
         {title}
       </text>
       {detail ? (
-        <text x={textX} y={-7} fill={colors.detail} fontSize={11}>
+        <text
+          x={textX}
+          y={-7}
+          fill={colors.detail}
+          fontSize={11}
+          fontWeight={500}
+        >
           {detail}
         </text>
       ) : null}
@@ -216,25 +222,20 @@ function ChartTooltip({ active, payload }: ChartTooltipProps) {
       <div className="mt-3 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-6">
           <span className="text-muted-foreground">Valor</span>
-          <span
-            className={cn(
-              "font-semibold tabular-nums",
-              valueTone(datum.accumulatedReturnPct),
-            )}
-          >
+          <span className="font-semibold tabular-nums text-popover-foreground">
             {formatCurrency(datum.finalValue)}
           </span>
         </div>
         <div className="flex items-center justify-between gap-6">
           <span className="text-muted-foreground">Capital neto aportado</span>
-          <span className="font-semibold tabular-nums text-card-foreground">
+          <span className="font-semibold tabular-nums text-popover-foreground">
             {formatCurrency(datum.netCapitalContributed)}
           </span>
         </div>
         {datum.contributions > 0 ? (
           <div className="flex items-center justify-between gap-6">
             <span className="text-muted-foreground">Aportaciones</span>
-            <span className="font-semibold tabular-nums text-positive">
+            <span className="font-semibold tabular-nums text-popover-foreground">
               {formatCurrency(datum.contributions, { sign: true })}
             </span>
           </div>
@@ -242,7 +243,7 @@ function ChartTooltip({ active, payload }: ChartTooltipProps) {
         {datum.withdrawals > 0 ? (
           <div className="flex items-center justify-between gap-6">
             <span className="text-muted-foreground">Retiradas</span>
-            <span className="font-semibold tabular-nums text-danger">
+            <span className="font-semibold tabular-nums text-popover-foreground">
               {formatCurrency(-datum.withdrawals, { sign: true })}
             </span>
           </div>
@@ -325,8 +326,10 @@ function getChartStartValue(data: MonthlyInvestmentItem[]) {
 }
 
 export function InvestmentChartCard({
+  embedded = false,
   monthlyData = monthlyInvestmentData,
 }: {
+  embedded?: boolean;
   monthlyData?: MonthlyInvestmentItem[];
 }) {
   const [range, setRange] = useState<RangeKey>(() => parseChartRangeFromUrl());
@@ -436,193 +439,204 @@ export function InvestmentChartCard({
   const valueStroke = investmentIsPositive ? "#28e184" : "#ff5d5d";
   const valueDotStroke = investmentIsPositive ? "#dcfce7" : "#fecaca";
   const valueAreaColor = investmentIsPositive ? "#28e184" : "#ff5d5d";
-  const latestAnnotationTone = investmentIsPositive ? "positive" : "negative";
-  const selectedRangeToneClass = investmentIsPositive
-    ? "data-[state=on]:bg-positive-soft data-[state=on]:text-positive"
-    : "data-[state=on]:bg-danger-soft data-[state=on]:text-danger";
+  const latestAnnotationTone =
+    periodReturnPct > 0
+      ? "positive"
+      : periodReturnPct < 0
+        ? "negative"
+        : "neutral";
+
+  const chartHeader = (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <h2 className="text-base font-semibold tracking-normal text-foreground">
+          Evolución de la inversión
+        </h2>
+        <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <span
+              className={cn(
+                "h-0.5 w-6 rounded-full",
+                investmentIsPositive ? "bg-positive" : "bg-danger",
+              )}
+            />
+            <span>Valor actual</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="h-0.5 w-6 rounded-full border-t border-dashed border-muted-foreground/75" />
+            <span>Capital neto aportado</span>
+          </div>
+        </div>
+      </div>
+      <div className="-mx-1 w-full overflow-x-auto px-1 pb-1 sm:w-auto sm:pb-0">
+        <ToggleGroup
+          type="single"
+          value={range}
+          className="min-w-max rounded-full border-border bg-background/80 p-1"
+          onValueChange={(value) => {
+            if (value) {
+              handleRangeChange(value as RangeKey);
+            }
+          }}
+          aria-label="Seleccionar rango de fechas"
+        >
+          {chartRangeOptions.map((option) => (
+            <ToggleGroupItem
+              key={option}
+              value={option}
+              aria-label={`Rango ${option}`}
+              className="rounded-full px-3 text-xs data-[state=on]:bg-secondary data-[state=on]:text-foreground sm:px-3.5 sm:text-xs"
+            >
+              {option === "TODO" ? "Todo" : option}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+    </div>
+  );
+
+  const chartBody = !chartData.length ? (
+    <div className="mt-5 grid h-[320px] place-items-center rounded-md border bg-muted/18 text-sm text-muted-foreground sm:h-[360px]">
+      Sin datos de inversión todavía.
+    </div>
+  ) : (
+    <div className="mt-4">
+      <div className="h-[320px] min-w-0 sm:h-[360px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={chartData} margin={chartMargin}>
+            <defs>
+              <linearGradient id="investmentArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={valueAreaColor} stopOpacity={0.28} />
+                <stop offset="62%" stopColor={valueAreaColor} stopOpacity={0.08} />
+                <stop offset="100%" stopColor={valueAreaColor} stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid
+              stroke="rgba(148, 163, 184, 0.14)"
+              strokeDasharray="4 6"
+              vertical={false}
+            />
+            <XAxis
+              dataKey="chartKey"
+              ticks={ticks}
+              tickFormatter={(chartKey) =>
+                formatAxisMonth(
+                  tickDates.get(String(chartKey)) ?? String(chartKey),
+                )
+              }
+              tickLine={false}
+              axisLine={{ stroke: "rgba(148, 163, 184, 0.34)" }}
+              tickMargin={12}
+              minTickGap={18}
+            />
+            <YAxis
+              width={yAxisWidth}
+              domain={yDomain}
+              allowDecimals={false}
+              tickCount={5}
+              tickFormatter={(value) => formatCompactCurrency(Number(value))}
+              tickLine={false}
+              axisLine={{ stroke: "rgba(148, 163, 184, 0.34)" }}
+              tickMargin={10}
+            />
+            <RechartsTooltip
+              cursor={{ stroke: "rgba(148, 163, 184, 0.35)", strokeWidth: 1 }}
+              content={<ChartTooltip />}
+            />
+            <Line
+              type="stepAfter"
+              dataKey="invested"
+              stroke="#94a3b8"
+              strokeWidth={2}
+              strokeDasharray="7 7"
+              dot={false}
+              activeDot={false}
+              isAnimationActive={false}
+            />
+            {chartData
+              .filter(
+                (item) => !item.isOpeningPoint && item.netCashFlow !== 0,
+              )
+              .map((item) => {
+                const isFirstMonth = item.chartKey === chartData[1]?.chartKey;
+                const x = isFirstMonth
+                  ? chartData[0]?.chartKey ?? item.chartKey
+                  : item.chartKey;
+
+                return (
+                  <ReferenceDot
+                    key={`cash-flow-${item.date}`}
+                    x={x}
+                    y={item.netCapitalContributed}
+                    r={isCompactChart ? 3.5 : 4.5}
+                    fill="#94a3b8"
+                    stroke="#0d1524"
+                    strokeWidth={2}
+                  />
+                );
+              })}
+            <Area
+              type="monotone"
+              dataKey="value"
+              stroke={valueStroke}
+              strokeWidth={2.5}
+              fill="url(#investmentArea)"
+              dot={false}
+              isAnimationActive={false}
+              activeDot={{
+                r: isCompactChart ? 5 : 6,
+                stroke: "#f8fafc",
+                strokeWidth: 2,
+                fill: valueStroke,
+              }}
+            />
+            {latestDatum ? (
+              <ReferenceDot
+                x={latestDatum.chartKey}
+                y={latestDatum.finalValue}
+                r={isCompactChart ? 4 : 5}
+                fill={valueStroke}
+                stroke={valueDotStroke}
+                strokeWidth={2}
+              >
+                <Label
+                  content={(props) => (
+                    <AnnotationLabel
+                      {...props}
+                      title={formatCurrency(latestDatum.finalValue)}
+                      detail={formatPercent(latestDatum.periodReturnPct, {
+                        sign: true,
+                      })}
+                      tone={latestAnnotationTone}
+                      align="end"
+                      offsetX={isCompactChart ? -8 : -12}
+                    />
+                  )}
+                />
+              </ReferenceDot>
+            ) : null}
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+
+  if (embedded) {
+    return (
+      <div className="min-w-0 p-6 lg:p-7">
+        {chartHeader}
+        {chartBody}
+      </div>
+    );
+  }
 
   return (
-    <Card className="overflow-hidden">
-      <CardHeader className="flex-col gap-3 p-4 sm:gap-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-        <CardTitle className="text-sm font-semibold uppercase sm:text-base">
-          Evolución del valor de la inversión
-        </CardTitle>
-        <div className="-mx-1 w-full overflow-x-auto px-1 pb-1 lg:w-auto">
-          <ToggleGroup
-            type="single"
-            value={range}
-            className="min-w-max"
-            onValueChange={(value) => {
-              if (value) {
-                handleRangeChange(value as RangeKey);
-              }
-            }}
-            aria-label="Seleccionar rango de fechas"
-          >
-            {chartRangeOptions.map((option) => (
-              <ToggleGroupItem
-                key={option}
-                value={option}
-                aria-label={`Rango ${option}`}
-                className={selectedRangeToneClass}
-              >
-                {option}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
+    <Card className="overflow-hidden rounded-xl">
+      <CardHeader className="p-6 pb-0">
+        <CardTitle className="sr-only">Evolución de la inversión</CardTitle>
+        {chartHeader}
       </CardHeader>
-      <CardContent className="p-4 pt-0 sm:p-5 sm:pt-0">
-        {!chartData.length ? (
-          <div className="grid h-[320px] place-items-center rounded-md border bg-muted/18 text-sm text-muted-foreground sm:h-[430px]">
-            Sin datos de inversión todavía.
-          </div>
-        ) : (
-          <>
-        <div className="mb-4 flex flex-col gap-3 sm:mb-5">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:gap-5">
-            <div className="flex items-center gap-2 text-card-foreground/88">
-              <span
-                className={cn(
-                  "h-0.5 w-9 rounded-full",
-                  investmentIsPositive ? "bg-positive" : "bg-danger",
-                )}
-              />
-              Valor actual
-            </div>
-            <div className="flex items-center gap-2 text-card-foreground/88">
-              <span className="h-0.5 w-9 rounded-full border-t border-dashed border-muted-foreground/70" />
-              Capital neto aportado
-            </div>
-          </div>
-        </div>
-        <div>
-          <div className="h-[320px] min-w-0 sm:h-[430px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={chartData}
-                margin={chartMargin}
-              >
-                <defs>
-                  <linearGradient id="investmentArea" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={valueAreaColor} stopOpacity={0.34} />
-                    <stop offset="62%" stopColor={valueAreaColor} stopOpacity={0.1} />
-                    <stop offset="100%" stopColor={valueAreaColor} stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid
-                  stroke="rgba(148, 163, 184, 0.14)"
-                  strokeDasharray="4 6"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="chartKey"
-                  ticks={ticks}
-                  tickFormatter={(chartKey) =>
-                    formatAxisMonth(tickDates.get(String(chartKey)) ?? String(chartKey))
-                  }
-                  tickLine={false}
-                  axisLine={{ stroke: "rgba(148, 163, 184, 0.34)" }}
-                  tickMargin={12}
-                  minTickGap={18}
-                />
-                <YAxis
-                  width={yAxisWidth}
-                  domain={yDomain}
-                  allowDecimals={false}
-                  tickCount={5}
-                  tickFormatter={(value) => formatCompactCurrency(Number(value))}
-                  tickLine={false}
-                  axisLine={{ stroke: "rgba(148, 163, 184, 0.34)" }}
-                  tickMargin={10}
-                />
-                <RechartsTooltip
-                  cursor={{ stroke: "rgba(148, 163, 184, 0.35)", strokeWidth: 1 }}
-                  content={<ChartTooltip />}
-                />
-                <Line
-                  type="stepAfter"
-                  dataKey="invested"
-                  stroke="#94a3b8"
-                  strokeWidth={2}
-                  strokeDasharray="7 7"
-                  dot={false}
-                  activeDot={false}
-                  isAnimationActive={false}
-                />
-                {chartData
-                  .filter(
-                    (item) => !item.isOpeningPoint && item.netCashFlow !== 0,
-                  )
-                  .map((item) => {
-                    const isContribution = item.netCashFlow > 0;
-                    const isFirstMonth = item.chartKey === chartData[1]?.chartKey;
-                    const x = isFirstMonth
-                      ? chartData[0]?.chartKey ?? item.chartKey
-                      : item.chartKey;
-
-                    return (
-                      <ReferenceDot
-                        key={`cash-flow-${item.date}`}
-                        x={x}
-                        y={item.netCapitalContributed}
-                        r={isCompactChart ? 4 : 5}
-                        fill={isContribution ? "#28e184" : "#ff5d5d"}
-                        stroke={isContribution ? "#bbf7d0" : "#fecaca"}
-                        strokeWidth={2}
-                      />
-                    );
-                  })}
-                <Area
-                  type="monotone"
-                  dataKey="value"
-                  stroke={valueStroke}
-                  strokeWidth={3}
-                  fill="url(#investmentArea)"
-                  dot={false}
-                  isAnimationActive={false}
-                  activeDot={{
-                    r: isCompactChart ? 5 : 6,
-                    stroke: "#ecfdf5",
-                    strokeWidth: 2,
-                    fill: valueStroke,
-                  }}
-                />
-                {latestDatum ? (
-                  <ReferenceDot
-                    x={latestDatum.chartKey}
-                    y={latestDatum.finalValue}
-                    r={isCompactChart ? 4 : 5}
-                    fill={valueStroke}
-                    stroke={valueDotStroke}
-                    strokeWidth={2}
-                  >
-                    <Label
-                      content={(props) => (
-                        <AnnotationLabel
-                          {...props}
-                          title={formatCurrency(latestDatum.finalValue)}
-                          detail={formatPercent(
-                            latestDatum.periodReturnPct,
-                            {
-                              sign: true,
-                            },
-                          )}
-                          tone={latestAnnotationTone}
-                          align="end"
-                          offsetX={isCompactChart ? -8 : -12}
-                        />
-                      )}
-                    />
-                  </ReferenceDot>
-                ) : null}
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-          </>
-        )}
-      </CardContent>
+      <CardContent className="p-6 pt-0">{chartBody}</CardContent>
     </Card>
   );
 }

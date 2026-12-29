@@ -1,23 +1,15 @@
-import type { LucideIcon } from "lucide-react";
-import {
-  CalendarDays,
-  Clock3,
-  Flame,
-  Target,
-  Trophy,
-  TrendingDown,
-  TrendingUp,
-} from "lucide-react";
-
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { formatPercent } from "@/lib/formatters";
 import {
-  getPreviousMonthLabel,
+  formatPercent,
+  formatShortMonthYear,
+  formatShortMonthYearRange,
+} from "@/lib/formatters";
+import {
   investmentSummary as defaultInvestmentSummary,
   type InvestmentSummary,
   type MonthlyInvestmentItem,
@@ -39,26 +31,12 @@ const toneStyles: Record<InsightTone, { value: string }> = {
   },
 };
 
-type InsightItem = {
-  icon: LucideIcon;
-  title: string;
+export type InsightRow = {
   detail: string;
-  value: string;
+  title: string;
   tone: InsightTone;
+  value: string;
 };
-
-function getLatestTwelveLabel(
-  monthlyData: MonthlyInvestmentItem[],
-  fallbackLabel: string,
-) {
-  const latestTwelve = monthlyData.slice(-12);
-
-  if (latestTwelve.length <= 1) {
-    return fallbackLabel;
-  }
-
-  return `${latestTwelve[0].month} - ${latestTwelve.at(-1)?.month}`;
-}
 
 function getInsightTone(value: number): InsightTone {
   if (value > 0) {
@@ -72,114 +50,124 @@ function getInsightTone(value: number): InsightTone {
   return "neutral";
 }
 
-export function InsightsPanel({
-  investmentSummary = defaultInvestmentSummary,
-  monthlyData = monthlyInvestmentData,
-}: {
-  investmentSummary?: InvestmentSummary;
-  monthlyData?: MonthlyInvestmentItem[];
-}) {
-  const maxDrawdownPeriod = monthlyData.length
-    ? getPreviousMonthLabel(monthlyData, investmentSummary.maxDrawdown)
-    : "Sin datos";
-  const insights: InsightItem[] = [
+export function buildKeyInsightRows(
+  investmentSummary: InvestmentSummary,
+): InsightRow[] {
+  const streakMonths = investmentSummary.bestPositiveStreak.months;
+  const streakDetail =
+    streakMonths > 0 &&
+    investmentSummary.bestPositiveStreak.start?.date &&
+    investmentSummary.bestPositiveStreak.end?.date
+      ? formatShortMonthYearRange(
+          investmentSummary.bestPositiveStreak.start.date,
+          investmentSummary.bestPositiveStreak.end.date,
+        )
+      : "Sin racha";
+
+  return [
     {
-      icon: Trophy,
       title: "Mejor mes",
-      detail: investmentSummary.bestMonth.month,
+      detail: investmentSummary.bestMonth.date
+        ? formatShortMonthYear(investmentSummary.bestMonth.date)
+        : "Sin datos",
       value: formatPercent(investmentSummary.bestMonth.returnPct, {
         sign: true,
       }),
       tone: getInsightTone(investmentSummary.bestMonth.returnPct),
     },
     {
-      icon: Target,
       title: "Peor mes",
-      detail: investmentSummary.worstMonth.month,
+      detail: investmentSummary.worstMonth.date
+        ? formatShortMonthYear(investmentSummary.worstMonth.date)
+        : "Sin datos",
       value: formatPercent(investmentSummary.worstMonth.returnPct, {
         sign: true,
       }),
       tone: getInsightTone(investmentSummary.worstMonth.returnPct),
     },
     {
-      icon: TrendingUp,
       title: "Mejor racha",
-      detail: investmentSummary.bestPositiveStreak.label || "Sin racha",
-      value: `${investmentSummary.bestPositiveStreak.months} meses`,
-      tone: getInsightTone(investmentSummary.bestPositiveStreak.months),
+      detail: streakDetail,
+      value: `${streakMonths} ${streakMonths === 1 ? "mes" : "meses"}`,
+      tone: "neutral",
     },
     {
-      icon: TrendingDown,
-      title: "Máxima caída",
-      detail: maxDrawdownPeriod,
-      value: formatPercent(investmentSummary.maxDrawdownPct, { sign: true }),
-      tone: getInsightTone(investmentSummary.maxDrawdownPct),
-    },
-    {
-      icon: CalendarDays,
       title: "Mes actual",
-      detail: investmentSummary.currentMonth.month,
+      detail: investmentSummary.currentMonth.date
+        ? formatShortMonthYear(investmentSummary.currentMonth.date)
+        : "Sin datos",
       value: formatPercent(investmentSummary.currentMonth.returnPct, {
         sign: true,
       }),
       tone: getInsightTone(investmentSummary.currentMonth.returnPct),
     },
-    {
-      icon: Clock3,
-      title: "Rentabilidad últimos 12 meses",
-      detail: getLatestTwelveLabel(
-        monthlyData,
-        investmentSummary.currentMonth.month,
-      ),
-      value: formatPercent(investmentSummary.lastTwelveMonthsReturnPct, {
-        sign: true,
-      }),
-      tone: getInsightTone(investmentSummary.lastTwelveMonthsReturnPct),
-    },
   ];
+}
+
+export function InsightsPanel({
+  embedded = false,
+  investmentSummary = defaultInvestmentSummary,
+  monthlyData: _monthlyData = monthlyInvestmentData,
+}: {
+  embedded?: boolean;
+  investmentSummary?: InvestmentSummary;
+  monthlyData?: MonthlyInvestmentItem[];
+}) {
+  void _monthlyData;
+  const insights = buildKeyInsightRows(investmentSummary);
+
+  const rows = (
+    <div className="flex flex-1 flex-col divide-y divide-border/70">
+      {insights.map((insight) => {
+        const styles = toneStyles[insight.tone];
+
+        return (
+          <div
+            key={insight.title}
+            className="flex flex-1 items-center justify-between gap-4 py-4 first:pt-2 last:pb-0"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-foreground">
+                {insight.title}
+              </p>
+              <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                {insight.detail}
+              </p>
+            </div>
+            <div
+              className={cn(
+                "shrink-0 whitespace-nowrap text-right text-base font-semibold tracking-normal tabular-nums",
+                styles.value,
+              )}
+            >
+              {insight.value}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  if (embedded) {
+    return (
+      <div className="flex h-full flex-col p-6 lg:p-7">
+        <h2 className="text-base font-semibold tracking-normal text-foreground">
+          Indicadores clave
+        </h2>
+        <div className="mt-3 flex flex-1 flex-col">{rows}</div>
+      </div>
+    );
+  }
 
   return (
-    <Card className="flex h-full flex-col">
-      <CardHeader className="flex-row items-center gap-3 border-b p-5">
-        <Flame className="size-5 text-muted-foreground" strokeWidth={1.9} />
-        <CardTitle className="text-base font-semibold uppercase">
+    <Card className="flex h-full flex-col rounded-xl">
+      <CardHeader className="border-b border-border/70 px-6 py-5">
+        <CardTitle className="text-base font-semibold text-foreground">
           Indicadores clave
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-1 p-0">
-        <div className="flex flex-1 flex-col">
-          {insights.map((insight) => {
-            const styles = toneStyles[insight.tone];
-            const Icon = insight.icon;
-
-            return (
-              <div
-                key={insight.title}
-                className="grid flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 border-b px-5 py-4 last:border-b-0"
-              >
-                <div className="grid size-10 place-items-center rounded-md border border-border bg-secondary">
-                  <Icon className="size-4 text-muted-foreground" strokeWidth={1.9} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm text-card-foreground/88">
-                    {insight.title}
-                  </p>
-                  <p className="mt-1 text-xs tabular-nums text-muted-foreground sm:text-sm">
-                    {insight.detail}
-                  </p>
-                </div>
-                <div
-                  className={cn(
-                    "text-right text-base font-semibold tracking-normal tabular-nums",
-                    styles.value,
-                  )}
-                >
-                  {insight.value}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+      <CardContent className="flex flex-1 flex-col px-6 py-3">
+        {rows}
       </CardContent>
     </Card>
   );

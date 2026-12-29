@@ -77,6 +77,11 @@ const compactSpanishMonthFormatter = new Intl.DateTimeFormat("es-ES", {
   year: "2-digit",
 });
 
+const shortMonthYearFormatter = new Intl.DateTimeFormat("es-ES", {
+  month: "short",
+  year: "numeric",
+});
+
 const fullDateFormatter = new Intl.DateTimeFormat("es-ES", {
   day: "numeric",
   month: "short",
@@ -162,6 +167,33 @@ export function formatCompactSpanishMonth(date: string) {
   );
 
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+}
+
+export function formatShortMonthYear(date: string) {
+  if (!date) {
+    return "Sin datos";
+  }
+
+  return normalizeSpanishShortMonth(
+    shortMonthYearFormatter
+      .format(parseDate(date))
+      .replace(" de ", " ")
+      .replace(/\./g, ""),
+  ).toLowerCase();
+}
+
+export function formatShortMonthYearRange(
+  startDate?: string,
+  endDate?: string,
+) {
+  if (!startDate || !endDate) {
+    return "Sin datos";
+  }
+
+  const startLabel = formatShortMonthYear(startDate);
+  const endLabel = formatShortMonthYear(endDate);
+
+  return startLabel === endLabel ? startLabel : `${startLabel} – ${endLabel}`;
 }
 
 export function formatFullDate(date: string) {
