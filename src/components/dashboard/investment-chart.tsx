@@ -374,7 +374,7 @@ export function InvestmentChartCard({
         <ToggleGroup
           type="single"
           value={range}
-          className="min-w-max rounded-full border-border bg-background/85 p-1"
+          className="min-w-max gap-0.5 rounded-full border-border bg-background/85 p-0.5"
           onValueChange={(value) => {
             if (value) {
               handleRangeChange(value as RangeKey);
@@ -387,7 +387,7 @@ export function InvestmentChartCard({
               key={option}
               value={option}
               aria-label={`Rango ${option}`}
-              className="rounded-full px-3 text-xs data-[state=on]:bg-secondary data-[state=on]:text-foreground sm:px-3.5"
+              className="h-7 rounded-full px-2.5 text-xs font-medium data-[state=on]:bg-secondary data-[state=on]:text-foreground sm:px-2.5 sm:text-xs"
             >
               {option === "TODO" ? "Todo" : option}
             </ToggleGroupItem>
@@ -523,7 +523,36 @@ export function InvestmentChartCard({
               stroke={valueStroke}
               strokeWidth={2.5}
               fill="url(#investmentArea)"
-              dot={false}
+              dot={(dotProps) => {
+                const { cx, cy, payload } = dotProps as {
+                  cx?: number;
+                  cy?: number;
+                  payload?: ChartDatum;
+                };
+
+                if (
+                  cx === undefined ||
+                  cy === undefined ||
+                  !payload ||
+                  payload.isOpeningPoint
+                ) {
+                  return <g key={payload?.chartKey ?? `${cx}-${cy}`} />;
+                }
+
+                const isLatest = payload.chartKey === latestDatum?.chartKey;
+
+                return (
+                  <circle
+                    key={payload.chartKey}
+                    cx={cx}
+                    cy={cy}
+                    r={isLatest ? (isCompactChart ? 4.5 : 5) : 3.5}
+                    fill={isLatest ? valueStroke : "#0d1524"}
+                    stroke={isLatest ? valueDotStroke : valueStroke}
+                    strokeWidth={isLatest ? 2 : 1.75}
+                  />
+                );
+              }}
               isAnimationActive={false}
               activeDot={{
                 r: isCompactChart ? 5 : 6,
@@ -532,16 +561,6 @@ export function InvestmentChartCard({
                 fill: valueStroke,
               }}
             />
-            {latestDatum ? (
-              <ReferenceDot
-                x={latestDatum.chartKey}
-                y={latestDatum.finalValue}
-                r={isCompactChart ? 4.5 : 5.5}
-                fill={valueStroke}
-                stroke={valueDotStroke}
-                strokeWidth={2}
-              />
-            ) : null}
           </AreaChart>
         </ResponsiveContainer>
       </div>

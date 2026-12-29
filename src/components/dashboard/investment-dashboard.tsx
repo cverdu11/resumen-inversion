@@ -897,7 +897,7 @@ function MobileInvestmentChartCard({
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-4 gap-1 rounded-full border border-border bg-background/80 p-1">
+      <div className="mt-3.5 grid grid-cols-4 gap-0.5 rounded-full border border-border bg-background/80 p-0.5">
         {mobileChartRangeOptions.map((option) => {
           const isSelected = range === option;
 
@@ -905,7 +905,7 @@ function MobileInvestmentChartCard({
             <button
               aria-pressed={isSelected}
               className={cn(
-                "min-h-8 cursor-pointer rounded-full text-xs font-medium transition-colors",
+                "h-7 cursor-pointer rounded-full px-2 text-xs font-medium transition-colors",
                 isSelected
                   ? "bg-secondary text-foreground"
                   : "text-muted-foreground hover:text-foreground",
