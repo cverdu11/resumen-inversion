@@ -414,8 +414,8 @@ export function MonthlySummaryTable({
   }
 
   return (
-    <Card className="overflow-hidden rounded-xl">
-      <CardHeader className="flex-col items-start gap-4 border-b border-border/70 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+    <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+      <CardHeader className="flex-col items-start gap-4 border-b border-border/70 px-6 py-5 sm:flex-row sm:items-center sm:justify-between lg:px-7">
         <div className="min-w-0">
           <CardTitle className="text-base font-semibold text-foreground">
             Resumen mensual

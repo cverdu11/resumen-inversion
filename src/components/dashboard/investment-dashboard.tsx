@@ -3,10 +3,13 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import {
+  ArrowDownRight,
   ArrowUpDown,
+  ArrowUpRight,
   BarChart3,
   CalendarDays,
   ChevronDown,
+  ChevronRight,
   Info,
   LogOut,
   Target,
@@ -20,8 +23,9 @@ import { changeInvestorPassword } from "@/app/inversor/actions";
 import { PasswordChangeForm } from "@/components/admin/password-change-form";
 import { AccountMenu } from "@/components/dashboard/account-menu";
 import {
-  buildKeyInsightRows,
+  buildKeyInsightCards,
   InsightsPanel,
+  StreakSegments,
 } from "@/components/dashboard/insights-panel";
 import { MonthlySummaryTable } from "@/components/dashboard/monthly-summary-table";
 import { OilDropIcon } from "@/components/landing/oil-drop-icon";
@@ -49,8 +53,10 @@ import {
 import {
   formatCompactSpanishMonth,
   formatMonthOnly,
+  formatNumber,
   formatPercent,
   formatShortDate,
+  formatShortMonthYear,
   formatShortMonthYearRange,
   formatWholeCurrency,
 } from "@/lib/formatters";
@@ -69,27 +75,18 @@ const InvestmentChartCard = dynamic(
 
 function ChartLoadingBlock() {
   return (
-    <div className="min-w-0 p-6 lg:p-7">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <Card className="overflow-hidden rounded-2xl border-border bg-card p-6 lg:p-7">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h2 className="text-base font-semibold tracking-normal text-foreground">
             Evolución de la inversión
           </h2>
-          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <span className="h-0.5 w-6 rounded-full bg-muted-foreground/45" />
-              <span>Valor actual</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="h-0.5 w-6 rounded-full border-t border-dashed border-muted-foreground/45" />
-              <span>Capital neto aportado</span>
-            </div>
-          </div>
+          <div className="mt-1.5 h-3.5 w-44 rounded bg-secondary/70" />
         </div>
         <div className="h-9 w-52 rounded-full border border-border bg-secondary/50" />
       </div>
-      <div className="mt-4 h-[320px] rounded-md border border-border bg-muted/35 sm:h-[360px]" />
-    </div>
+      <div className="mt-5 h-[310px] rounded-xl border border-border bg-muted/35 sm:h-[340px]" />
+    </Card>
   );
 }
 
@@ -162,13 +159,16 @@ const metricToneClasses: Record<MetricTone, string> = {
   positive: "text-positive",
 };
 
-type StripMetricItem = {
-  explanation: string;
-  helper: string;
-  id: string;
-  label: string;
-  tone: MetricTone;
-  value: string;
+const pillToneClasses: Record<MetricTone, string> = {
+  negative: "border-danger/25 bg-danger-soft text-danger",
+  neutral: "border-border bg-secondary text-muted-foreground",
+  positive: "border-positive/25 bg-positive-soft text-positive",
+};
+
+const barToneClasses: Record<MetricTone, string> = {
+  negative: "bg-danger",
+  neutral: "bg-muted-foreground/60",
+  positive: "bg-positive",
 };
 
 type MobileChartPoint = {
@@ -195,6 +195,7 @@ type MobileChartSeries = {
 type MobileChartGeometry = {
   areaPath: string;
   gridLines: Array<{ y: number; label: string }>;
+  investedPath: string;
   linePath: string;
   latest?: { x: number; y: number };
   markers: Array<{
@@ -209,6 +210,8 @@ type MobileChartGeometry = {
 type MobileChartCardProps = {
   currentValue: string;
   onRangeChange: (range: RangeKey) => void;
+  profitDisplay: string;
+  profitTone: MetricTone;
   range: RangeKey;
   series: MobileChartSeries;
   totalReturnDisplay: string;
@@ -427,23 +430,28 @@ function buildMobileChartSeries(
 
 function createMobileChartGeometry(
   points: MobileChartPoint[],
+  dimensions?: {
+    height: number;
+    padding: { bottom: number; left: number; right: number; top: number };
+    width: number;
+  },
 ): MobileChartGeometry | null {
   if (points.length < 2) {
     return null;
   }
 
-  const width = 320;
-  const height = 176;
-  const padding = {
-    bottom: 36,
+  const width = dimensions?.width ?? 320;
+  const height = dimensions?.height ?? 180;
+  const padding = dimensions?.padding ?? {
+    bottom: 34,
     left: 24,
-    right: 22,
+    right: 20,
     top: 12,
   };
   const values = points.flatMap((point) => [point.value, point.invested]);
   const minValue = Math.min(...values);
   const maxValue = Math.max(...values);
-  const lowerBound = Math.max(0, Math.floor((minValue * 0.86) / 500) * 500);
+  const lowerBound = Math.max(0, Math.floor((minValue * 0.88) / 500) * 500);
   const upperBound = Math.ceil((maxValue * 1.08) / 500) * 500;
   const valueRange = Math.max(1, upperBound - lowerBound);
   const plotWidth = width - padding.left - padding.right;
@@ -454,6 +462,7 @@ function createMobileChartGeometry(
   const scaleY = (value: number) =>
     padding.top + ((upperBound - value) / valueRange) * plotHeight;
   const coordinates = points.map((point, index) => ({
+    investedY: scaleY(point.invested),
     point,
     x: scaleX(index),
     y: scaleY(point.value),
@@ -462,6 +471,12 @@ function createMobileChartGeometry(
     .map(
       ({ x, y }, index) =>
         `${index === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)}`,
+    )
+    .join(" ");
+  const investedPath = coordinates
+    .map(
+      ({ investedY, x }, index) =>
+        `${index === 0 ? "M" : "L"} ${x.toFixed(2)} ${investedY.toFixed(2)}`,
     )
     .join(" ");
   const first = coordinates[0];
@@ -506,6 +521,7 @@ function createMobileChartGeometry(
       label: formatMobileAxisValue(value),
       y: scaleY(value),
     })),
+    investedPath,
     latest: latest ? { x: latest.x, y: latest.y } : undefined,
     linePath,
     markers,
@@ -538,6 +554,30 @@ function MetricInfoTooltip({
         </p>
       </TooltipContent>
     </Tooltip>
+  );
+}
+
+function ReturnBadge({
+  tone,
+  value,
+}: {
+  tone: MetricTone;
+  value: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold leading-none tabular-nums",
+        pillToneClasses[tone],
+      )}
+    >
+      {tone === "positive" ? (
+        <ArrowUpRight className="size-3.5 shrink-0" strokeWidth={2.25} />
+      ) : tone === "negative" ? (
+        <ArrowDownRight className="size-3.5 shrink-0" strokeWidth={2.25} />
+      ) : null}
+      <span>{value}</span>
+    </span>
   );
 }
 
@@ -574,6 +614,9 @@ function MobileMonthlyCard({
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-x-2.5 text-xs tabular-nums text-muted-foreground">
             <span>{formatWholeCurrency(month.finalValue)}</span>
+            <span className={metricToneClasses[gainTone]}>
+              {formatWholeCurrency(month.gain, { sign: true })}
+            </span>
             <span>{formatMobileWeeksCount(weeks)}</span>
           </span>
         </span>
@@ -673,9 +716,147 @@ function MobileMonthlyCard({
   );
 }
 
+function MobileSummaryMiniChartCard({
+  capitalDisplay,
+  onOpenFullChart,
+  series,
+}: {
+  capitalDisplay: string;
+  onOpenFullChart: () => void;
+  series: MobileChartSeries;
+}) {
+  const geometry = useMemo(
+    () =>
+      createMobileChartGeometry(series.points, {
+        width: 320,
+        height: 112,
+        padding: { top: 10, right: 12, bottom: 22, left: 12 },
+      }),
+    [series.points],
+  );
+  const rangeTone = getKpiTone(series.rangeReturnPct);
+  const strokeColor = rangeTone === "negative" ? "#ff5d5d" : "#28e184";
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+      <button
+        aria-label="Abrir gráfico detallado de evolución"
+        className="block w-full cursor-pointer p-4 text-left transition-colors hover:bg-secondary/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+        onClick={onOpenFullChart}
+        type="button"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-foreground">
+              Evolución de la inversión
+            </h2>
+            <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+              {series.periodLabel}
+            </p>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-secondary/75 px-2.5 py-1 text-xs font-medium text-foreground">
+            <span>Ampliar</span>
+            <ChevronRight className="size-3.5 text-muted-foreground" />
+          </span>
+        </div>
+
+        <div className="mt-3 h-[112px] w-full">
+          {!geometry ? (
+            <div className="grid h-full place-items-center text-xs text-muted-foreground">
+              Sin datos suficientes.
+            </div>
+          ) : (
+            <svg
+              aria-hidden="true"
+              className="h-full w-full overflow-visible"
+              viewBox="0 0 320 112"
+            >
+              <defs>
+                <linearGradient
+                  id="mobile-summary-mini-area"
+                  x1="0"
+                  x2="0"
+                  y1="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor={strokeColor}
+                    stopOpacity="0.24"
+                  />
+                  <stop
+                    offset="75%"
+                    stopColor={strokeColor}
+                    stopOpacity="0.04"
+                  />
+                  <stop offset="100%" stopColor={strokeColor} stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <path
+                d={geometry.investedPath}
+                fill="none"
+                stroke="rgba(148,163,184,0.45)"
+                strokeDasharray="4 4"
+                strokeWidth="1.25"
+              />
+              <path
+                d={geometry.areaPath}
+                fill="url(#mobile-summary-mini-area)"
+              />
+              <path
+                d={geometry.linePath}
+                fill="none"
+                stroke={strokeColor}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2.25"
+              />
+              {geometry.latest ? (
+                <circle
+                  cx={geometry.latest.x}
+                  cy={geometry.latest.y}
+                  fill={strokeColor}
+                  r="4"
+                  stroke="#0d1524"
+                  strokeWidth="2"
+                />
+              ) : null}
+              {geometry.ticks.map((tick) => (
+                <text
+                  fill="rgba(148,163,184,0.78)"
+                  fontSize="9.5"
+                  fontWeight="500"
+                  key={`mini-${tick.label}-${tick.x}`}
+                  textAnchor="middle"
+                  x={tick.x}
+                  y="108"
+                >
+                  {tick.label}
+                </text>
+              ))}
+            </svg>
+          )}
+        </div>
+
+        <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-border/60 pt-2.5 text-xs tabular-nums">
+          <span className="flex items-center gap-2 text-muted-foreground">
+            <span className="h-0.5 w-3.5 border-t border-dashed border-muted-foreground/80" />
+            <span>Aportado {capitalDisplay}</span>
+          </span>
+          <span className={cn("font-semibold", metricToneClasses[rangeTone])}>
+            {formatPercent(series.rangeReturnPct, { sign: true })}
+          </span>
+        </div>
+      </button>
+    </section>
+  );
+}
+
 function MobileInvestmentChartCard({
   currentValue,
   onRangeChange,
+  profitDisplay,
+  profitTone,
   range,
   series,
   totalReturnDisplay,
@@ -695,24 +876,25 @@ function MobileInvestmentChartCard({
   const strokeColor = rangeTone === "negative" ? "#ff5d5d" : "#28e184";
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-4">
-      <div className="flex items-baseline justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-muted-foreground">
-            Valor actual
-          </p>
-          <p className="mt-1 text-3xl font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
-            {currentValue}
-          </p>
+    <section className="rounded-2xl border border-border bg-card p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+      <div>
+        <p className="text-xs font-medium text-muted-foreground">
+          Valor actual
+        </p>
+        <p className="mt-1 text-3xl font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
+          {currentValue}
+        </p>
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <span
+            className={cn(
+              "text-base font-semibold tabular-nums",
+              metricToneClasses[profitTone],
+            )}
+          >
+            {profitDisplay}
+          </span>
+          <ReturnBadge tone={totalReturnTone} value={totalReturnDisplay} />
         </div>
-        <span
-          className={cn(
-            "shrink-0 text-sm font-semibold tabular-nums",
-            metricToneClasses[totalReturnTone],
-          )}
-        >
-          {totalReturnDisplay}
-        </span>
       </div>
 
       <div className="mt-4 grid grid-cols-4 gap-1 rounded-full border border-border bg-background/80 p-1">
@@ -741,7 +923,7 @@ function MobileInvestmentChartCard({
         })}
       </div>
 
-      <div className="relative mt-4 h-[204px] overflow-hidden">
+      <div className="relative mt-4 h-[212px] overflow-hidden">
         {!geometry ? (
           <div className="grid h-full place-items-center text-sm text-muted-foreground">
             Sin datos suficientes.
@@ -752,7 +934,7 @@ function MobileInvestmentChartCard({
               aria-label="Gráfico de evolución semanal de la inversión"
               className="h-full w-full overflow-visible"
               role="img"
-              viewBox="0 0 320 176"
+              viewBox="0 0 320 180"
             >
               <defs>
                 <linearGradient
@@ -794,6 +976,13 @@ function MobileInvestmentChartCard({
                 </g>
               ))}
               <path
+                d={geometry.investedPath}
+                fill="none"
+                stroke="rgba(148,163,184,0.5)"
+                strokeDasharray="5 5"
+                strokeWidth="1.5"
+              />
+              <path
                 d={geometry.areaPath}
                 fill="url(#mobile-investment-area)"
               />
@@ -812,7 +1001,7 @@ function MobileInvestmentChartCard({
                   x1={selectedMarker.x}
                   x2={selectedMarker.x}
                   y1="12"
-                  y2="140"
+                  y2="146"
                 />
               ) : null}
               {geometry.markers.map((marker) => {
@@ -851,7 +1040,7 @@ function MobileInvestmentChartCard({
                   key={`${tick.label}-${tick.x}`}
                   textAnchor="middle"
                   x={tick.x}
-                  y="168"
+                  y="172"
                 >
                   {tick.label}
                 </text>
@@ -872,7 +1061,7 @@ function MobileInvestmentChartCard({
                   }
                   style={{
                     left: `${(marker.x / 320) * 100}%`,
-                    top: `${(marker.y / 176) * 100}%`,
+                    top: `${(marker.y / 180) * 100}%`,
                   }}
                   type="button"
                 />
@@ -958,7 +1147,7 @@ function MobileInvestmentChartCard({
       <div className="mt-3 flex items-center justify-between gap-3 border-t border-border/60 pt-3 text-xs font-medium text-muted-foreground">
         <span className="tabular-nums">{series.periodLabel}</span>
         <span className={cn("tabular-nums", metricToneClasses[rangeTone])}>
-          {formatPercent(series.rangeReturnPct, { sign: true })}
+          {formatPercent(series.rangeReturnPct, { sign: true })} en el período
         </span>
       </div>
     </section>
@@ -1005,12 +1194,18 @@ export function InvestmentDashboard({
   const [expandedMobileMonth, setExpandedMobileMonth] = useState<string | null>(
     null,
   );
+
   const returnTone = getKpiTone(investmentSummary.totalReturnPct);
   const profitTone = getKpiTone(investmentSummary.totalProfit);
   const annualizedTone = getKpiTone(investmentSummary.annualizedReturnPct);
   const drawdownTone = getKpiTone(investmentSummary.maxDrawdownPct);
+  const currentMonthTone = getKpiTone(investmentSummary.currentMonth.returnPct);
+
   const currentValueDisplay = formatWholeCurrency(
     investmentSummary.currentValue,
+  );
+  const netCapitalDisplay = formatWholeCurrency(
+    investmentSummary.netCapitalContributed,
   );
   const totalProfitDisplay = formatWholeCurrency(
     investmentSummary.totalProfit,
@@ -1030,47 +1225,52 @@ export function InvestmentDashboard({
   const drawdownDisplay = formatPercent(investmentSummary.maxDrawdownPct, {
     sign: true,
   });
+  const currentMonthReturnDisplay = formatPercent(
+    investmentSummary.currentMonth.returnPct,
+    { sign: true },
+  );
+  const currentMonthGainDisplay = formatWholeCurrency(
+    investmentSummary.currentMonth.gain,
+    { sign: true },
+  );
+  const currentMonthDateLabel = investmentSummary.currentMonth.date
+    ? formatShortMonthYear(investmentSummary.currentMonth.date)
+    : "Sin datos";
+
+  const capitalHelper =
+    investmentSummary.totalWithdrawals > 0
+      ? `Aportado ${formatWholeCurrency(investmentSummary.totalContributions)}, retirado ${formatWholeCurrency(investmentSummary.totalWithdrawals)}`
+      : `Capital aportado ${netCapitalDisplay}`;
+
+  const rawProfitSharePct =
+    investmentSummary.currentValue > 0 && investmentSummary.totalProfit > 0
+      ? Math.min(
+          100,
+          (investmentSummary.totalProfit / investmentSummary.currentValue) *
+            100,
+        )
+      : 0;
+  const profitBarWidthPct =
+    rawProfitSharePct > 0
+      ? Math.min(95, Math.max(4, rawProfitSharePct))
+      : 0;
 
   const currentValueExplanation =
     "Valor estimado de tu inversión hoy, después de aplicar aportaciones, retiradas y rentabilidades guardadas.";
   const totalPerformanceExplanation =
     "Beneficio en euros (valor actual + retiradas − aportaciones) y rentabilidad acumulada TWR sin distorsión por aportaciones o retiradas.";
+  const annualizedExplanation =
+    "La rentabilidad total expresada como ritmo anual según tus días reales de inversión. En períodos cortos puede verse muy alta o muy baja.";
+  const drawdownExplanation =
+    "Mayor caída desde un máximo histórico hasta un punto posterior más bajo. Sirve para ver el riesgo de retroceso.";
 
-  const metricStripItems: StripMetricItem[] = [
-    {
-      id: "capital",
-      label: "Capital aportado",
-      value: formatWholeCurrency(investmentSummary.netCapitalContributed),
-      helper: `Aportado ${formatWholeCurrency(
-        investmentSummary.totalContributions,
-      )}, retirado ${formatWholeCurrency(investmentSummary.totalWithdrawals)}`,
-      explanation:
-        "Capital que has aportado menos retiradas. No incluye beneficios ni pérdidas de mercado.",
-      tone: "neutral",
-    },
-    {
-      id: "annualized",
-      label: "Rentabilidad anualizada (TWR)",
-      value: annualizedReturnDisplay,
-      helper: "Ritmo anual equivalente",
-      explanation:
-        "La rentabilidad total expresada como ritmo anual según tus días reales de inversión. En períodos cortos puede verse muy alta o muy baja.",
-      tone: annualizedTone,
-    },
-    {
-      id: "drawdown",
-      label: "Máxima caída",
-      value: drawdownDisplay,
-      helper: "Desde máximo histórico",
-      explanation:
-        "Mayor caída desde un máximo histórico hasta un punto posterior más bajo. Sirve para ver el riesgo de retroceso.",
-      tone: drawdownTone,
-    },
-  ];
-
-  const keyInsightRows = useMemo(
-    () => buildKeyInsightRows(investmentSummary),
-    [investmentSummary],
+  const keyInsightCards = useMemo(
+    () => buildKeyInsightCards(investmentSummary, data.monthlyData),
+    [data.monthlyData, investmentSummary],
+  );
+  const mobileSummarySeries = useMemo(
+    () => buildMobileChartSeries(data.monthlyData, data.weeklyData, "TODO"),
+    [data.monthlyData, data.weeklyData],
   );
   const mobileChartSeries = useMemo(
     () =>
@@ -1241,17 +1441,17 @@ export function InvestmentDashboard({
   function renderDesktopDashboard() {
     return (
       <main className="hidden min-h-screen bg-background px-6 py-8 lg:block lg:px-8">
-        <div className="mx-auto max-w-7xl space-y-8">
+        <div className="mx-auto max-w-7xl space-y-6">
           <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-3.5">
               <span
                 aria-hidden="true"
-                className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-card text-foreground"
+                className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-card text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
               >
                 <OilDropIcon className="size-5" />
               </span>
               <div className="min-w-0">
-                <h1 className="text-2xl font-semibold leading-tight tracking-[-0.02em] text-foreground">
+                <h1 className="text-2xl font-semibold leading-tight tracking-[-0.025em] text-foreground">
                   {title}
                 </h1>
                 <p className="mt-0.5 text-sm text-muted-foreground">
@@ -1265,11 +1465,14 @@ export function InvestmentDashboard({
           </header>
 
           <TooltipProvider delayDuration={120}>
-            <Card className="overflow-hidden rounded-xl border-border bg-card">
-              <section className="border-b border-border/70 px-6 py-6 lg:px-7 lg:py-7">
-                <div className="flex flex-col gap-1">
+            <Card className="overflow-hidden rounded-2xl border-border bg-card shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+              <section
+                aria-label="Resumen de cartera"
+                className="grid grid-cols-[1fr_1.28fr_1fr_1fr] divide-x divide-border/60"
+              >
+                <div className="min-w-0 px-5 py-6 xl:px-7">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-medium text-muted-foreground">
+                    <span className="truncate text-xs font-medium text-muted-foreground">
                       Valor actual
                     </span>
                     <MetricInfoTooltip
@@ -1277,77 +1480,101 @@ export function InvestmentDashboard({
                       label="Valor actual"
                     />
                   </div>
-                  <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-2">
-                    <p className="text-4xl font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground xl:text-[2.75rem]">
-                      {currentValueDisplay}
-                    </p>
-                    <div className="inline-flex items-center gap-2 text-base font-medium tabular-nums lg:text-lg">
-                      <span className={metricToneClasses[profitTone]}>
-                        {totalProfitDisplay}
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="text-muted-foreground/60"
-                      >
-                        ·
-                      </span>
-                      <span className={metricToneClasses[returnTone]}>
-                        {totalReturnDisplay}
-                      </span>
-                      <MetricInfoTooltip
-                        explanation={totalPerformanceExplanation}
-                        label="Beneficio y rentabilidad total"
-                      />
-                    </div>
-                  </div>
+                  <p className="mt-2.5 whitespace-nowrap text-[1.875rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground xl:text-[2.25rem]">
+                    {currentValueDisplay}
+                  </p>
+                  <p className="mt-2.5 truncate text-xs tabular-nums text-muted-foreground">
+                    {capitalHelper}
+                  </p>
                 </div>
 
-                <div className="mt-6 grid grid-cols-3 divide-x divide-border/70 border-t border-border/60 pt-5">
-                  {metricStripItems.map((metric, index) => (
-                    <div
-                      key={metric.id}
+                <div
+                  className={cn(
+                    "min-w-0 px-5 py-6 xl:px-7",
+                    profitTone === "positive" && "bg-positive/[0.035]",
+                    profitTone === "negative" && "bg-danger/[0.035]",
+                  )}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-xs font-medium text-muted-foreground">
+                      Ganancia acumulada
+                    </span>
+                    <MetricInfoTooltip
+                      explanation={totalPerformanceExplanation}
+                      label="Ganancia y rentabilidad acumulada"
+                    />
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+                    <p
                       className={cn(
-                        "min-w-0",
-                        index === 0 && "pr-6",
-                        index === 1 && "px-6",
-                        index === 2 && "pl-6",
+                        "whitespace-nowrap text-[1.875rem] font-semibold leading-none tracking-[-0.03em] tabular-nums xl:text-[2.25rem]",
+                        metricToneClasses[profitTone],
                       )}
                     >
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-xs font-medium text-muted-foreground">
-                          {metric.label}
-                        </span>
-                        <MetricInfoTooltip
-                          explanation={metric.explanation}
-                          label={metric.label}
-                        />
-                      </div>
-                      <p
-                        className={cn(
-                          "mt-2 whitespace-nowrap text-xl font-semibold leading-tight tracking-[-0.015em] tabular-nums",
-                          metricToneClasses[metric.tone],
-                        )}
-                      >
-                        {metric.value}
-                      </p>
-                      <p className="mt-1 truncate text-xs tabular-nums text-muted-foreground">
-                        {metric.helper}
-                      </p>
-                    </div>
-                  ))}
+                      {totalProfitDisplay}
+                    </p>
+                    <ReturnBadge tone={returnTone} value={totalReturnDisplay} />
+                  </div>
+                  <p className="mt-2.5 truncate text-xs text-muted-foreground">
+                    Beneficio neto y rentabilidad TWR
+                  </p>
                 </div>
-              </section>
 
-              <section className="grid lg:grid-cols-[minmax(0,1fr)_310px] xl:grid-cols-[minmax(0,1fr)_340px] lg:divide-x lg:divide-border/70">
-                <InvestmentChartCard embedded monthlyData={data.monthlyData} />
-                <InsightsPanel
-                  embedded
-                  investmentSummary={data.summary}
-                  monthlyData={data.monthlyData}
-                />
+                <div className="min-w-0 px-5 py-6 xl:px-7">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-xs font-medium text-muted-foreground">
+                      Rentabilidad anualizada
+                    </span>
+                    <MetricInfoTooltip
+                      explanation={annualizedExplanation}
+                      label="Rentabilidad anualizada (TWR)"
+                    />
+                  </div>
+                  <p
+                    className={cn(
+                      "mt-2.5 whitespace-nowrap text-[1.875rem] font-semibold leading-none tracking-[-0.03em] tabular-nums xl:text-[2.25rem]",
+                      metricToneClasses[annualizedTone],
+                    )}
+                  >
+                    {annualizedReturnDisplay}
+                  </p>
+                  <p className="mt-2.5 truncate text-xs text-muted-foreground">
+                    Ritmo anual equivalente (TWR)
+                  </p>
+                </div>
+
+                <div className="min-w-0 px-5 py-6 xl:px-7">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-xs font-medium text-muted-foreground">
+                      Máxima caída
+                    </span>
+                    <MetricInfoTooltip
+                      explanation={drawdownExplanation}
+                      label="Máxima caída"
+                    />
+                  </div>
+                  <p
+                    className={cn(
+                      "mt-2.5 whitespace-nowrap text-[1.875rem] font-semibold leading-none tracking-[-0.03em] tabular-nums xl:text-[2.25rem]",
+                      metricToneClasses[drawdownTone],
+                    )}
+                  >
+                    {drawdownDisplay}
+                  </p>
+                  <p className="mt-2.5 truncate text-xs text-muted-foreground">
+                    Desde máximo histórico
+                  </p>
+                </div>
               </section>
             </Card>
           </TooltipProvider>
+
+          <InvestmentChartCard monthlyData={data.monthlyData} />
+
+          <InsightsPanel
+            investmentSummary={data.summary}
+            monthlyData={data.monthlyData}
+          />
 
           <MonthlySummaryTable
             capitalMovements={data.capitalMovements}
@@ -1361,106 +1588,257 @@ export function InvestmentDashboard({
 
   function renderMobileSummary() {
     const isHeroInfoOpen = activeMobileInfo === "hero-value";
+    const isProfitInfoOpen = activeMobileInfo === "hero-profit";
+    const activeGridExplanation =
+      activeMobileInfo === "annualized"
+        ? {
+            label: "Rentabilidad anualizada (TWR)",
+            text: annualizedExplanation,
+          }
+        : activeMobileInfo === "drawdown"
+          ? {
+              label: "Máxima caída",
+              text: drawdownExplanation,
+            }
+          : null;
+    const streakMonths = investmentSummary.bestPositiveStreak.months;
+    const streakRange =
+      streakMonths > 0 &&
+      investmentSummary.bestPositiveStreak.start?.date &&
+      investmentSummary.bestPositiveStreak.end?.date
+        ? formatShortMonthYearRange(
+            investmentSummary.bestPositiveStreak.start.date,
+            investmentSummary.bestPositiveStreak.end.date,
+          )
+        : "Sin racha";
 
     return (
-      <div className="space-y-6 pb-8">
-        <section className="px-1 pt-2">
-          <div className="flex items-center gap-1.5">
-            <h1 className="text-xs font-medium text-muted-foreground">
-              Valor actual
-            </h1>
-            <button
-              aria-expanded={isHeroInfoOpen}
-              aria-label="Explicar Valor actual"
-              className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground/65 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45"
-              onClick={() =>
-                setActiveMobileInfo((current) =>
-                  current === "hero-value" ? null : "hero-value",
-                )
-              }
-              type="button"
-            >
-              <Info className="size-3.5" strokeWidth={1.9} />
-            </button>
-          </div>
+      <div className="space-y-4 pb-8">
+        <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+          <div
+            className={cn(
+              "px-5 pb-4 pt-5",
+              profitTone === "positive" &&
+                "bg-gradient-to-b from-positive/[0.06] to-transparent",
+              profitTone === "negative" &&
+                "bg-gradient-to-b from-danger/[0.06] to-transparent",
+            )}
+          >
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-xs font-medium text-muted-foreground">
+                Valor actual
+              </h1>
+              <button
+                aria-expanded={isHeroInfoOpen}
+                aria-label="Explicar Valor actual"
+                className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground/65 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45"
+                onClick={() =>
+                  setActiveMobileInfo((current) =>
+                    current === "hero-value" ? null : "hero-value",
+                  )
+                }
+                type="button"
+              >
+                <Info className="size-3.5" strokeWidth={1.9} />
+              </button>
+            </div>
 
-          <p className="mt-2 text-[2.5rem] font-semibold leading-none tracking-[-0.035em] tabular-nums text-foreground">
-            {currentValueDisplay}
-          </p>
-
-          <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-medium tabular-nums">
-            <span className={metricToneClasses[profitTone]}>
-              {totalProfitDisplay}
-            </span>
-            <span aria-hidden="true" className="text-muted-foreground/60">
-              ·
-            </span>
-            <span className={metricToneClasses[returnTone]}>
-              {totalReturnDisplay}
-            </span>
-            <span className="text-xs font-normal text-muted-foreground">
-              desde el inicio
-            </span>
-          </div>
-
-          {isHeroInfoOpen ? (
-            <p className="mt-3 rounded-xl border border-border bg-card px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">
-              {currentValueExplanation}
+            <p className="mt-2 text-[2.625rem] font-semibold leading-none tracking-[-0.035em] tabular-nums text-foreground">
+              {currentValueDisplay}
             </p>
-          ) : null}
+
+            {isHeroInfoOpen ? (
+              <p className="mt-3 rounded-xl border border-border bg-background/70 px-3 py-2 text-xs leading-5 text-muted-foreground">
+                {currentValueExplanation}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="border-t border-border/65 bg-background/35 px-5 py-4">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-medium text-muted-foreground">
+                Ganancia acumulada
+              </span>
+              <button
+                aria-expanded={isProfitInfoOpen}
+                aria-label="Explicar Ganancia acumulada"
+                className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground/65 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45"
+                onClick={() =>
+                  setActiveMobileInfo((current) =>
+                    current === "hero-profit" ? null : "hero-profit",
+                  )
+                }
+                type="button"
+              >
+                <Info className="size-3.5" strokeWidth={1.9} />
+              </button>
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <p
+                className={cn(
+                  "text-[1.875rem] font-semibold leading-none tracking-[-0.03em] tabular-nums",
+                  metricToneClasses[profitTone],
+                )}
+              >
+                {totalProfitDisplay}
+              </p>
+              <ReturnBadge tone={returnTone} value={totalReturnDisplay} />
+            </div>
+
+            {rawProfitSharePct > 0 ? (
+              <div className="mt-4">
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-secondary">
+                  <div
+                    className="h-full bg-muted-foreground/45"
+                    style={{ width: `${100 - profitBarWidthPct}%` }}
+                  />
+                  <div
+                    className="h-full bg-positive"
+                    style={{ width: `${profitBarWidthPct}%` }}
+                  />
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs tabular-nums">
+                  <span className="text-muted-foreground">
+                    Aportado {netCapitalDisplay}
+                  </span>
+                  <span className="font-medium text-positive">
+                    {formatNumber(rawProfitSharePct)} % es beneficio
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-3 text-xs tabular-nums text-muted-foreground">
+                {capitalHelper}
+              </p>
+            )}
+
+            {isProfitInfoOpen ? (
+              <p className="mt-3 rounded-xl border border-border bg-card px-3 py-2 text-xs leading-5 text-muted-foreground">
+                {totalPerformanceExplanation}
+              </p>
+            ) : null}
+          </div>
         </section>
+
+        <MobileSummaryMiniChartCard
+          capitalDisplay={netCapitalDisplay}
+          onOpenFullChart={() => {
+            setActiveMobileInfo(null);
+            setActiveMobileTab("chart");
+          }}
+          series={mobileSummarySeries}
+        />
 
         <section
           aria-label="Métricas principales"
-          className="divide-y divide-border/70 rounded-2xl border border-border bg-card"
+          className="grid grid-cols-2 gap-3"
         >
-          {metricStripItems.map((metric) => {
-            const isOpen = activeMobileInfo === metric.id;
+          <article className="flex flex-col justify-between rounded-2xl border border-border bg-card p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+            <div className="flex items-center justify-between gap-1">
+              <span className="truncate text-xs font-medium text-muted-foreground">
+                Anualizada
+              </span>
+              <button
+                aria-expanded={activeMobileInfo === "annualized"}
+                aria-label="Explicar Rentabilidad anualizada"
+                className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground/65 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45"
+                onClick={() =>
+                  setActiveMobileInfo((current) =>
+                    current === "annualized" ? null : "annualized",
+                  )
+                }
+                type="button"
+              >
+                <Info className="size-3.5" strokeWidth={1.9} />
+              </button>
+            </div>
+            <p
+              className={cn(
+                "mt-2.5 text-xl font-semibold leading-none tracking-[-0.02em] tabular-nums",
+                metricToneClasses[annualizedTone],
+              )}
+            >
+              {annualizedReturnDisplay}
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Ritmo anual TWR
+            </p>
+          </article>
 
-            return (
-              <div key={metric.id} className="px-4 py-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-medium text-foreground">
-                        {metric.label}
-                      </span>
-                      <button
-                        aria-expanded={isOpen}
-                        aria-label={`Explicar ${metric.label}`}
-                        className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground/65 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45"
-                        onClick={() =>
-                          setActiveMobileInfo((current) =>
-                            current === metric.id ? null : metric.id,
-                          )
-                        }
-                        type="button"
-                      >
-                        <Info className="size-3.5" strokeWidth={1.9} />
-                      </button>
-                    </div>
-                    <p className="mt-1 text-xs tabular-nums text-muted-foreground">
-                      {metric.helper}
-                    </p>
-                  </div>
-                  <p
-                    className={cn(
-                      "shrink-0 whitespace-nowrap text-right text-base font-semibold tabular-nums",
-                      metricToneClasses[metric.tone],
-                    )}
-                  >
-                    {metric.value}
-                  </p>
-                </div>
-                {isOpen ? (
-                  <p className="mt-2.5 border-t border-border/60 pt-2.5 text-xs leading-5 text-muted-foreground">
-                    {metric.explanation}
-                  </p>
-                ) : null}
-              </div>
-            );
-          })}
+          <article className="flex flex-col justify-between rounded-2xl border border-border bg-card p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+            <div className="flex items-center justify-between gap-1">
+              <span className="truncate text-xs font-medium text-muted-foreground">
+                Máxima caída
+              </span>
+              <button
+                aria-expanded={activeMobileInfo === "drawdown"}
+                aria-label="Explicar Máxima caída"
+                className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground/65 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45"
+                onClick={() =>
+                  setActiveMobileInfo((current) =>
+                    current === "drawdown" ? null : "drawdown",
+                  )
+                }
+                type="button"
+              >
+                <Info className="size-3.5" strokeWidth={1.9} />
+              </button>
+            </div>
+            <p
+              className={cn(
+                "mt-2.5 text-xl font-semibold leading-none tracking-[-0.02em] tabular-nums",
+                metricToneClasses[drawdownTone],
+              )}
+            >
+              {drawdownDisplay}
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Desde máximo
+            </p>
+          </article>
+
+          <article className="flex flex-col justify-between rounded-2xl border border-border bg-card p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+            <span className="truncate text-xs font-medium text-muted-foreground">
+              Mes actual
+            </span>
+            <p
+              className={cn(
+                "mt-2.5 text-xl font-semibold leading-none tracking-[-0.02em] tabular-nums",
+                metricToneClasses[currentMonthTone],
+              )}
+            >
+              {currentMonthReturnDisplay}
+            </p>
+            <p className="mt-2 truncate text-xs tabular-nums text-muted-foreground">
+              {currentMonthDateLabel} · {currentMonthGainDisplay}
+            </p>
+          </article>
+
+          <article className="flex flex-col justify-between rounded-2xl border border-border bg-card p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+            <span className="truncate text-xs font-medium text-muted-foreground">
+              Mejor racha
+            </span>
+            <p className="mt-2.5 text-xl font-semibold leading-none tracking-[-0.02em] tabular-nums text-foreground">
+              {streakMonths} {streakMonths === 1 ? "mes" : "meses"}
+            </p>
+            <div className="mt-2.5 space-y-1.5">
+              <StreakSegments monthlyData={data.monthlyData} />
+              <p className="truncate text-xs tabular-nums text-muted-foreground">
+                {streakRange}
+              </p>
+            </div>
+          </article>
         </section>
+
+        {activeGridExplanation ? (
+          <div className="rounded-2xl border border-input bg-card px-4 py-3 text-xs leading-5 text-muted-foreground">
+            <p className="font-semibold text-foreground">
+              {activeGridExplanation.label}
+            </p>
+            <p className="mt-1">{activeGridExplanation.text}</p>
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -1472,30 +1850,73 @@ export function InvestmentDashboard({
           Indicadores clave
         </h1>
 
-        <section className="divide-y divide-border/70 rounded-2xl border border-border bg-card">
-          {keyInsightRows.map((insight) => (
-            <div
-              key={insight.title}
-              className="flex items-center justify-between gap-4 px-4 py-4"
-            >
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-foreground">
-                  {insight.title}
-                </p>
-                <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-                  {insight.detail}
-                </p>
-              </div>
-              <p
-                className={cn(
-                  "shrink-0 whitespace-nowrap text-right text-base font-semibold tabular-nums",
-                  metricToneClasses[insight.tone],
-                )}
+        <section className="grid gap-3">
+          {keyInsightCards.map((insight) => {
+            const Icon = insight.icon;
+
+            return (
+              <article
+                key={insight.id}
+                className="rounded-2xl border border-border bg-card p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]"
               >
-                {insight.value}
-              </p>
-            </div>
-          ))}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-xl border border-border/80 bg-secondary/75">
+                      <Icon
+                        className={cn(
+                          "size-4",
+                          metricToneClasses[insight.tone],
+                        )}
+                        strokeWidth={2}
+                      />
+                    </span>
+                    <p className="text-sm font-medium text-foreground">
+                      {insight.title}
+                    </p>
+                  </div>
+                  <span className="text-xs font-medium tabular-nums text-muted-foreground">
+                    {insight.detail}
+                  </span>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                  <p
+                    className={cn(
+                      "text-2xl font-semibold leading-none tracking-[-0.025em] tabular-nums",
+                      metricToneClasses[insight.tone],
+                    )}
+                  >
+                    {insight.value}
+                  </p>
+                  {insight.secondaryValue ? (
+                    <span className="text-xs font-medium tabular-nums text-muted-foreground">
+                      {insight.secondaryValue}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="mt-3">
+                  {insight.kind === "streak" ? (
+                    <StreakSegments monthlyData={data.monthlyData} />
+                  ) : (
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+                      <div
+                        className={cn(
+                          "h-full rounded-full",
+                          barToneClasses[insight.tone],
+                        )}
+                        style={{ width: `${insight.magnitudePct}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <p className="mt-2.5 text-xs text-muted-foreground">
+                  {insight.caption}
+                </p>
+              </article>
+            );
+          })}
         </section>
       </div>
     );
@@ -1511,9 +1932,11 @@ export function InvestmentDashboard({
         <MobileInvestmentChartCard
           currentValue={currentValueDisplay}
           onRangeChange={handleMobileChartRangeChange}
+          profitDisplay={totalProfitDisplay}
+          profitTone={profitTone}
           range={mobileChartRange}
           series={mobileChartSeries}
-          totalReturnDisplay={`${totalReturnDisplay} total`}
+          totalReturnDisplay={totalReturnDisplay}
           totalReturnTone={returnTone}
         />
       </div>
